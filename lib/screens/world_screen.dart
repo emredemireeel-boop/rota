@@ -8,7 +8,9 @@ import '../widgets/world_map_widget.dart';
 import 'country_detail_screen.dart';
 
 class WorldScreen extends StatefulWidget {
-  const WorldScreen({super.key});
+  final bool showBannerAd;
+
+  const WorldScreen({super.key, this.showBannerAd = true});
   @override
   State<WorldScreen> createState() => _WorldScreenState();
 }
@@ -40,7 +42,7 @@ class _WorldScreenState extends State<WorldScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0F1923),
-      bottomNavigationBar: const RotaBannerAd(),
+      bottomNavigationBar: widget.showBannerAd ? const RotaBannerAd() : null,
       body: CustomScrollView(
         slivers: [
           // Dark App Bar
@@ -62,7 +64,7 @@ class _WorldScreenState extends State<WorldScreen> {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    'PASAPORT GÜÇ PANELİ',
+                    'PASAPORTUN GÜCÜ',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.outfit(

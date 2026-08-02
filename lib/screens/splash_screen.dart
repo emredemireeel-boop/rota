@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../data/passport_data.dart';
 import '../services/memory_store.dart';
 import '../services/scratch_map_store.dart';
 import '../theme/rota_theme.dart';
@@ -11,6 +12,7 @@ import 'media_map_screen.dart';
 import 'memories_screen.dart';
 import 'scratch_map_screen.dart';
 import 'turkey_screen.dart';
+import 'world_explorer_screen.dart';
 import 'world_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -186,12 +188,16 @@ class _SplashScreenState extends State<SplashScreen>
                         child: _DestinationCard(
                           image: 'assets/images/rota_dunya_card.png',
                           title: 'Dünya',
-                          subtitle: '${countries.length} ülke',
+                          subtitle: '${passportCountries.length} ülke rehberi',
                           icon: Icons.public_rounded,
-                          onTap: () => _goTo(const WorldScreen()),
+                          onTap: () => _goTo(const WorldExplorerScreen()),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  _PassportPowerFeature(
+                    onTap: () => _goTo(const WorldScreen()),
                   ),
                   const SizedBox(height: 18),
                   _ScratchFeature(
@@ -249,20 +255,7 @@ class _HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 54,
-          height: 54,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: RotaColors.ink,
-            borderRadius: BorderRadius.circular(17),
-            boxShadow: RotaShadows.soft(),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Image.asset('assets/logo.png', fit: BoxFit.cover),
-          ),
-        ),
+        const _RotaLogoMark(size: 54),
         const SizedBox(width: 13),
         Expanded(
           child: Column(
@@ -298,6 +291,84 @@ class _HomeHeader extends StatelessWidget {
           icon: const Icon(Icons.tune_rounded),
         ),
       ],
+    );
+  }
+}
+
+/// Ana sayfada her ekran yoğunluğunda keskin kalan kod tabanlı logo işareti.
+class _RotaLogoMark extends StatelessWidget {
+  final double size;
+
+  const _RotaLogoMark({required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0B4A4C), Color(0xFF062E32)],
+          ),
+          borderRadius: BorderRadius.circular(size * 0.31),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.75),
+            width: 1,
+          ),
+          boxShadow: RotaShadows.soft(),
+        ),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: size * 0.69,
+              height: size * 0.69,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.94),
+                  width: size * 0.055,
+                ),
+              ),
+            ),
+            Transform.rotate(
+              angle: math.pi / 4,
+              child: Icon(
+                Icons.navigation_rounded,
+                size: size * 0.53,
+                color: Colors.white,
+              ),
+            ),
+            Positioned(
+              right: size * 0.12,
+              top: size * 0.10,
+              child: Transform.rotate(
+                angle: math.pi / 4,
+                child: Icon(
+                  Icons.change_history_rounded,
+                  size: size * 0.25,
+                  color: const Color(0xFF70A96D),
+                ),
+              ),
+            ),
+            Positioned(
+              left: size * 0.11,
+              bottom: size * 0.10,
+              child: Transform.rotate(
+                angle: -math.pi * 0.76,
+                child: Icon(
+                  Icons.change_history_rounded,
+                  size: size * 0.23,
+                  color: const Color(0xFF70A96D),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -568,6 +639,114 @@ class _DestinationCard extends StatelessWidget {
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: Colors.white.withValues(alpha: 0.8),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PassportPowerFeature extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _PassportPowerFeature({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(26),
+        child: Ink(
+          height: 154,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            image: const DecorationImage(
+              image: AssetImage('assets/images/rota_passport_card.png'),
+              fit: BoxFit.cover,
+            ),
+            boxShadow: RotaShadows.soft(const Color(0xFF4D1323)),
+          ),
+          child: Ink(
+            padding: const EdgeInsets.all(17),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Color(0xF2073536),
+                  Color(0x8C073536),
+                  Colors.transparent,
+                ],
+                stops: [0, 0.57, 1],
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 7,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 37,
+                        height: 37,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF8E263C),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: RotaColors.gold.withValues(alpha: 0.65),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.badge_rounded,
+                          color: Color(0xFFFFE4A6),
+                          size: 19,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Pasaportun Gücü',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.dmSerifDisplay(
+                          fontSize: 25,
+                          height: 1,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Vize haritası • Mobilite ve rota analizi',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: 0.82),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(flex: 3),
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: RotaColors.ink,
+                    size: 19,
                   ),
                 ),
               ],

@@ -5,6 +5,7 @@ import 'package:rota/models/travel_memory.dart';
 import 'package:rota/screens/media_composer_screen.dart';
 import 'package:rota/screens/memory_detail_screen.dart';
 import 'package:rota/screens/scratch_map_screen.dart';
+import 'package:rota/screens/world_explorer_screen.dart';
 
 void main() {
   testWidgets('App starts', (WidgetTester tester) async {
@@ -13,6 +14,36 @@ void main() {
     expect(find.text('Rotanı nerede büyüteceksin?'), findsOneWidget);
     expect(find.text('Türkiye'), findsOneWidget);
     expect(find.text('Dünya'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pasaportun Gücü'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Pasaportun Gücü'), findsOneWidget);
+  });
+
+  testWidgets('Dünya rehberi ülke araması ve kıta filtreleri sunar', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const RotaAppForTest(home: WorldExplorerScreen(showBannerAd: false)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dünyayı Keşfet'), findsOneWidget);
+    expect(find.text('Ülke veya kıta ara'), findsOneWidget);
+    expect(find.text('Avrupa'), findsWidgets);
+    expect(find.text('Asya'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), 'Japonya');
+    await tester.pumpAndSettle();
+    expect(find.text('1 ülke rehberi'), findsOneWidget);
+    expect(find.text('Japonya'), findsWidgets);
   });
 
   testWidgets('Media composer exposes photo and video choices', (
