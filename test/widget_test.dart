@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rota/main.dart';
+import 'package:rota/models/travel_memory.dart';
 import 'package:rota/screens/media_composer_screen.dart';
+import 'package:rota/screens/memory_detail_screen.dart';
 import 'package:rota/screens/scratch_map_screen.dart';
 
 void main() {
@@ -64,6 +66,48 @@ void main() {
       find.textContaining('Kayıtlı fotoğraf ve videolarınız silinmez'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Medya detayı bilgi, işlemler ve güvenli silme onayı gösterir', (
+    WidgetTester tester,
+  ) async {
+    final memory = TravelMemory(
+      id: 'detail-memory',
+      scope: MemoryScope.turkey,
+      title: 'Kordon gün batımı',
+      note: 'Deniz kenarında sakin bir akşam.',
+      capturedAt: DateTime(2026, 8, 2),
+      imageBase64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      mood: 'Huzurlu',
+      latitude: 38.4327,
+      longitude: 27.1368,
+      provincePlate: 35,
+      provinceName: 'İzmir',
+      districtName: 'Konak',
+      countryCode: 'TR',
+      countryName: 'Türkiye',
+    );
+
+    await tester.pumpWidget(
+      RotaAppForTest(home: MemoryDetailScreen(memories: [memory])),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kordon gün batımı'), findsOneWidget);
+    expect(find.text('Konak, İzmir'), findsWidgets);
+    expect(find.text('Kaydet'), findsOneWidget);
+    expect(find.text('Paylaş'), findsOneWidget);
+    expect(find.text('Düzenle'), findsOneWidget);
+    expect(find.text('Harita'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Anı seçenekleri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anıyı sil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bu anı kalıcı olarak silinsin mi?'), findsOneWidget);
+    expect(find.text('Kalıcı sil'), findsOneWidget);
   });
 }
 

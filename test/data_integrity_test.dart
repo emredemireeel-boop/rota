@@ -76,4 +76,29 @@ void main() {
     expect(restored.locationLabel, 'İtalya');
     expect(restored.locationKey, 'IT:Genel');
   });
+
+  test('anı başlığı, notu, tarihi ve ruh hali düzenlenebilir', () {
+    final memory = TravelMemory(
+      id: 'editable-memory',
+      scope: MemoryScope.turkey,
+      title: 'Eski başlık',
+      note: 'Eski not',
+      capturedAt: DateTime(2026, 1, 1),
+      mood: 'Mutlu',
+    );
+
+    final updated = memory.copyWith(
+      title: 'Yeni başlık',
+      note: 'Yeni not',
+      capturedAt: DateTime(2026, 8, 2),
+      mood: 'Macera',
+      isFavorite: true,
+    );
+
+    expect(updated.title, 'Yeni başlık');
+    expect(updated.note, 'Yeni not');
+    expect(updated.capturedAt, DateTime(2026, 8, 2));
+    expect(updated.mood, 'Macera');
+    expect(updated.isFavorite, isTrue);
+  });
 }

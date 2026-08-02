@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/travel_memory.dart';
 import '../services/memory_store.dart';
 import '../widgets/memory_media.dart';
+import 'memory_detail_screen.dart';
 
 enum _MemoryFilter { all, turkey, world, favorites }
 
@@ -148,7 +149,11 @@ class _MemoriesScreenState extends State<MemoriesScreen> {
                                 ),
                               ),
                             ),
-                          _MemoryTimelineCard(memory: memory),
+                          _MemoryTimelineCard(
+                            memory: memory,
+                            memories: memories,
+                            initialIndex: index,
+                          ),
                         ],
                       );
                     },
@@ -278,8 +283,14 @@ class _EmptyMemories extends StatelessWidget {
 
 class _MemoryTimelineCard extends StatelessWidget {
   final TravelMemory memory;
+  final List<TravelMemory> memories;
+  final int initialIndex;
 
-  const _MemoryTimelineCard({required this.memory});
+  const _MemoryTimelineCard({
+    required this.memory,
+    required this.memories,
+    required this.initialIndex,
+  });
 
   String get _date {
     const months = [
@@ -329,7 +340,15 @@ class _MemoryTimelineCard extends StatelessWidget {
             Stack(
               children: [
                 GestureDetector(
-                  onTap: () => showMemoryMediaViewer(context, memory),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MemoryDetailScreen(
+                        memories: memories,
+                        initialIndex: initialIndex,
+                      ),
+                    ),
+                  ),
                   child: MemoryMediaThumbnail(
                     memory: memory,
                     width: double.infinity,

@@ -5,6 +5,9 @@ import '../models/travel_memory.dart';
 import '../services/gallery_download_service.dart';
 import '../services/memory_store.dart';
 import '../widgets/memory_media.dart';
+import 'memory_detail_screen.dart';
+
+enum _GalleryFilter { all, photos, videos, favorites }
 
 class LocationGalleryScreen extends StatefulWidget {
   final String? locationKey;
@@ -26,8 +29,10 @@ class LocationGalleryScreen extends StatefulWidget {
 
 class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
   bool _downloading = false;
+  bool _newestFirst = true;
+  _GalleryFilter _filter = _GalleryFilter.all;
 
-  List<TravelMemory> _memories(MemoryStore store) {
+  List<TravelMemory> _sourceMemories(MemoryStore store) {
     final memories = widget.memoryIds != null
         ? store.memories
               .where((memory) => widget.memoryIds!.contains(memory.id))
@@ -35,8 +40,26 @@ class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
         : widget.locationKey == null
         ? store.memories
         : store.forLocation(widget.locationKey!);
-    if (widget.scope == null) return memories;
-    return memories.where((memory) => memory.scope == widget.scope).toList();
+    return widget.scope == null
+        ? memories
+        : memories.where((memory) => memory.scope == widget.scope).toList();
+  }
+
+  List<TravelMemory> _memories(MemoryStore store) {
+    final scoped = _sourceMemories(store);
+    final filtered = switch (_filter) {
+      _GalleryFilter.photos => scoped.where((memory) => !memory.isVideo),
+      _GalleryFilter.videos => scoped.where((memory) => memory.isVideo),
+      _GalleryFilter.favorites => scoped.where((memory) => memory.isFavorite),
+      _GalleryFilter.all => scoped,
+    };
+    final result = filtered.toList();
+    result.sort(
+      (a, b) => _newestFirst
+          ? b.capturedAt.compareTo(a.capturedAt)
+          : a.capturedAt.compareTo(b.capturedAt),
+    );
+    return result;
   }
 
   Future<void> _downloadOne(TravelMemory memory) async {
@@ -94,6 +117,17 @@ class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
         foregroundColor: Colors.white,
         title: Text(widget.title ?? 'Genel Galeri'),
         actions: [
+          IconButton(
+            tooltip: _newestFirst
+                ? 'Eskiden yeniye sırala'
+                : 'Yeniden eskiye sırala',
+            onPressed: () => setState(() => _newestFirst = !_newestFirst),
+            icon: Icon(
+              _newestFirst
+                  ? Icons.arrow_downward_rounded
+                  : Icons.arrow_upward_rounded,
+            ),
+          ),
           AnimatedBuilder(
             animation: MemoryStore.instance,
             builder: (context, _) {
@@ -121,8 +155,9 @@ class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
       body: AnimatedBuilder(
         animation: MemoryStore.instance,
         builder: (context, _) {
+          final sourceMemories = _sourceMemories(MemoryStore.instance);
           final memories = _memories(MemoryStore.instance);
-          if (memories.isEmpty) {
+          if (sourceMemories.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(32),
@@ -137,39 +172,189 @@ class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
             children: [
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 13),
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
                 color: const Color(0xFF183D3D),
-                child: Text(
-                  '${memories.length} medya • Bir karta dokunarak aç',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '${memories.length} medya • Ayrıntılar için bir karta dokun',
+                        style: GoogleFonts.inter(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _GalleryFilterChip(
+                            label: 'Tümü',
+                            icon: Icons.grid_view_rounded,
+                            selected: _filter == _GalleryFilter.all,
+                            onTap: () =>
+                                setState(() => _filter = _GalleryFilter.all),
+                          ),
+                          _GalleryFilterChip(
+                            label: 'Fotoğraflar',
+                            icon: Icons.photo_rounded,
+                            selected: _filter == _GalleryFilter.photos,
+                            onTap: () =>
+                                setState(() => _filter = _GalleryFilter.photos),
+                          ),
+                          _GalleryFilterChip(
+                            label: 'Videolar',
+                            icon: Icons.videocam_rounded,
+                            selected: _filter == _GalleryFilter.videos,
+                            onTap: () =>
+                                setState(() => _filter = _GalleryFilter.videos),
+                          ),
+                          _GalleryFilterChip(
+                            label: 'Favoriler',
+                            icon: Icons.star_rounded,
+                            selected: _filter == _GalleryFilter.favorites,
+                            onTap: () => setState(
+                              () => _filter = _GalleryFilter.favorites,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 0.78,
-                  ),
-                  itemCount: memories.length,
-                  itemBuilder: (context, index) {
-                    final memory = memories[index];
-                    return _GalleryCard(
-                      memory: memory,
-                      onOpen: () => showMemoryMediaViewer(context, memory),
-                      onDownload: () => _downloadOne(memory),
-                    );
-                  },
-                ),
+                child: memories.isEmpty
+                    ? _FilteredGalleryEmpty(
+                        onReset: () =>
+                            setState(() => _filter = _GalleryFilter.all),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                              childAspectRatio: 0.78,
+                            ),
+                        itemCount: memories.length,
+                        itemBuilder: (context, index) {
+                          final memory = memories[index];
+                          return _GalleryCard(
+                            memory: memory,
+                            onOpen: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => MemoryDetailScreen(
+                                  memories: memories,
+                                  initialIndex: index,
+                                ),
+                              ),
+                            ),
+                            onDownload: () => _downloadOne(memory),
+                          );
+                        },
+                      ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _FilteredGalleryEmpty extends StatelessWidget {
+  final VoidCallback onReset;
+
+  const _FilteredGalleryEmpty({required this.onReset});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.filter_alt_off_rounded,
+              size: 42,
+              color: Color(0xFF82908D),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Bu filtrede medya yok',
+              style: GoogleFonts.outfit(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFF183D3D),
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: onReset,
+              icon: const Icon(Icons.grid_view_rounded),
+              label: const Text('Tüm medyayı göster'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GalleryFilterChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _GalleryFilterChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 7),
+      child: Material(
+        color: selected ? Colors.white : Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: selected ? const Color(0xFF183D3D) : Colors.white,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? const Color(0xFF183D3D) : Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

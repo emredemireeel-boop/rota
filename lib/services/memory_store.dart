@@ -68,7 +68,11 @@ class MemoryStore extends ChangeNotifier {
     final memory = _memories.removeAt(index);
     notifyListeners();
     await _save();
-    await MediaStorage.remove(memory.mediaPath);
+    try {
+      await MediaStorage.remove(memory.mediaPath);
+    } catch (error) {
+      debugPrint('Anı kaydı silindi ancak medya dosyası kaldırılamadı: $error');
+    }
   }
 
   List<TravelMemory> forLocation(String locationKey) =>
@@ -80,6 +84,26 @@ class MemoryStore extends ChangeNotifier {
     _memories[index] = _memories[index].copyWith(
       isFavorite: !_memories[index].isFavorite,
     );
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> updateDetails({
+    required String id,
+    required String title,
+    required String note,
+    required String mood,
+    required DateTime capturedAt,
+  }) async {
+    final index = _memories.indexWhere((memory) => memory.id == id);
+    if (index == -1) return;
+    _memories[index] = _memories[index].copyWith(
+      title: title,
+      note: note,
+      mood: mood,
+      capturedAt: capturedAt,
+    );
+    _sort();
     notifyListeners();
     await _save();
   }

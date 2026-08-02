@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/travel_memory.dart';
 import '../services/memory_store.dart';
 import '../screens/memories_screen.dart';
+import '../screens/memory_detail_screen.dart';
 import 'memory_media.dart';
 
 class MemorySection extends StatelessWidget {
@@ -130,55 +131,66 @@ class MemorySection extends StatelessWidget {
                 separatorBuilder: (context, index) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
                   final memory = memories[index];
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(17),
-                    child: Stack(
-                      children: [
-                        MemoryMediaThumbnail(
-                          memory: memory,
-                          width: 128,
-                          height: 154,
+                  return GestureDetector(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MemoryDetailScreen(
+                          memories: memories,
+                          initialIndex: index,
                         ),
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.transparent,
-                                  Colors.black.withValues(alpha: 0.72),
-                                ],
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(17),
+                      child: Stack(
+                        children: [
+                          MemoryMediaThumbnail(
+                            memory: memory,
+                            width: 128,
+                            height: 154,
+                          ),
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.72),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          left: 10,
-                          right: 8,
-                          bottom: 9,
-                          child: Text(
-                            memory.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.inter(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        if (memory.isFavorite)
-                          const Positioned(
-                            top: 8,
+                          Positioned(
+                            left: 10,
                             right: 8,
-                            child: Icon(
-                              Icons.star_rounded,
-                              size: 18,
-                              color: Color(0xFFFFD166),
+                            bottom: 9,
+                            child: Text(
+                              memory.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
-                      ],
+                          if (memory.isFavorite)
+                            const Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Icon(
+                                Icons.star_rounded,
+                                size: 18,
+                                color: Color(0xFFFFD166),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   );
                 },

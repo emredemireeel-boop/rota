@@ -70,17 +70,23 @@ class TravelMemory {
     return [region, countryName].whereType<String>().join(', ');
   }
 
-  TravelMemory copyWith({bool? isFavorite}) {
+  TravelMemory copyWith({
+    String? title,
+    String? note,
+    DateTime? capturedAt,
+    String? mood,
+    bool? isFavorite,
+  }) {
     return TravelMemory(
       id: id,
       scope: scope,
-      title: title,
-      note: note,
-      capturedAt: capturedAt,
+      title: title ?? this.title,
+      note: note ?? this.note,
+      capturedAt: capturedAt ?? this.capturedAt,
       imageBase64: imageBase64,
       mediaPath: mediaPath,
       mediaType: mediaType,
-      mood: mood,
+      mood: mood ?? this.mood,
       isFavorite: isFavorite ?? this.isFavorite,
       latitude: latitude,
       longitude: longitude,

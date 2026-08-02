@@ -15,6 +15,7 @@ import '../widgets/rota_banner_ad.dart';
 import '../theme/rota_theme.dart';
 import 'location_gallery_screen.dart';
 import 'media_composer_screen.dart';
+import 'memory_detail_screen.dart';
 
 enum MemoryMapMode { turkey, world }
 
@@ -203,11 +204,8 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => LocationGalleryScreen(
-                                      memoryIds: place.memories
-                                          .map((memory) => memory.id)
-                                          .toSet(),
-                                      title: place.memories.first.locationLabel,
+                                    builder: (_) => MemoryDetailScreen(
+                                      memories: place.memories,
                                     ),
                                   ),
                                 );
