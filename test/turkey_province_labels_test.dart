@@ -68,4 +68,25 @@ void main() {
     expect(find.byKey(const ValueKey('province-label-6')), findsOneWidget);
     expect(find.byKey(const ValueKey('province-label-58')), findsNothing);
   });
+
+  testWidgets('seçilen il kompakt görünümde de okunabilir kalır', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          width: 360,
+          height: 190,
+          child: TurkeyProvinceLabels(
+            showAll: false,
+            selectedPlate: 58,
+            mapScale: 1.6,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('province-label-58')), findsOneWidget);
+    expect(find.text('Sivas'), findsOneWidget);
+  });
 }
