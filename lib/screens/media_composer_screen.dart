@@ -11,10 +11,15 @@ import '../data/passport_data.dart';
 import '../data/turkey_data.dart';
 import '../models/memory_location.dart';
 import '../models/travel_memory.dart';
+import '../services/device_location_service.dart';
 import '../services/location_resolver.dart';
 import '../services/media_location_service.dart';
 import '../services/media_storage.dart';
 import '../services/memory_store.dart';
+
+enum _LocationMode { photo, current, manual }
+
+enum _LocationSettingsTarget { none, app, device }
 
 class MediaComposerScreen extends StatefulWidget {
   final MemoryLocation? initialLocation;
@@ -44,6 +49,14 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   bool _analyzingLocations = false;
   int _analyzedLocationCount = 0;
   int _locationAnalysisRun = 0;
+  _LocationMode _locationMode = _LocationMode.manual;
+  bool _locationModeExplicitlyChosen = false;
+  AutomaticMediaLocation? _currentDeviceLocation;
+  double? _currentLocationAccuracy;
+  bool _locatingDevice = false;
+  String? _currentLocationError;
+  _LocationSettingsTarget _locationSettingsTarget =
+      _LocationSettingsTarget.none;
   String _countryCode = 'TR';
   int? _provincePlate;
   String? _district;
@@ -70,11 +83,19 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       )
       .length;
 
-  bool get _requiresManualLocation => _pickedMedia.any(
+  bool get _photoModeRequiresManualLocation => _pickedMedia.any(
     (item) =>
         item.automaticLocation == null ||
         !item.automaticLocation!.addressResolved,
   );
+
+  bool get _requiresManualLocation => switch (_locationMode) {
+    _LocationMode.manual => true,
+    _LocationMode.photo => _photoModeRequiresManualLocation,
+    _LocationMode.current =>
+      _currentDeviceLocation != null &&
+          !_currentDeviceLocation!.addressResolved,
+  };
 
   static const _moods = <(String, String)>[
     ('Mutlu', '😊'),
@@ -88,6 +109,8 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     super.initState();
     final location = widget.initialLocation;
     if (location != null) {
+      _locationMode = _LocationMode.manual;
+      _locationModeExplicitlyChosen = true;
       _countryCode = location.scope == MemoryScope.turkey
           ? 'TR'
           : location.countryCode ?? 'TR';
@@ -259,6 +282,88 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     await _setPickedMedia(remaining);
   }
 
+  void _prepareLocationStep() {
+    if (!_locationModeExplicitlyChosen) {
+      _locationMode = _automaticLocationCount > 0
+          ? _LocationMode.photo
+          : _LocationMode.manual;
+    }
+    _videoController?.pause();
+    setState(() => _step = 1);
+  }
+
+  Future<void> _selectLocationMode(_LocationMode mode) async {
+    if (mode == _LocationMode.photo && _automaticLocationCount == 0) return;
+    setState(() {
+      _locationMode = mode;
+      _locationModeExplicitlyChosen = true;
+    });
+    if (mode == _LocationMode.current && _currentDeviceLocation == null) {
+      await _useCurrentLocation();
+    }
+  }
+
+  Future<void> _useCurrentLocation() async {
+    if (_locatingDevice) return;
+    setState(() {
+      _locatingDevice = true;
+      _currentLocationError = null;
+      _locationSettingsTarget = _LocationSettingsTarget.none;
+    });
+    try {
+      final position = await DeviceLocationService.determine();
+      final location = await MediaLocationService.resolveCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+      if (!mounted) return;
+      setState(() {
+        _currentDeviceLocation = location;
+        _currentLocationAccuracy = position.accuracyMeters;
+        _locatingDevice = false;
+        if (location.addressResolved) {
+          _countryCode = location.countryCode;
+          _provincePlate = location.provincePlate;
+          _district = location.districtName == 'Genel'
+              ? null
+              : location.districtName;
+        }
+      });
+    } on DeviceLocationException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _locatingDevice = false;
+        switch (error.failure) {
+          case DeviceLocationFailure.serviceDisabled:
+            _currentLocationError =
+                'Telefonun konum servisi kapalı. GPS’i açıp tekrar dene.';
+            _locationSettingsTarget = _LocationSettingsTarget.device;
+          case DeviceLocationFailure.permissionDenied:
+            _currentLocationError =
+                'Konum izni verilmedi. İzin vererek tekrar deneyebilirsin.';
+          case DeviceLocationFailure.permissionDeniedForever:
+            _currentLocationError =
+                'Konum izni kalıcı olarak kapalı. Uygulama ayarlarından izin vermelisin.';
+            _locationSettingsTarget = _LocationSettingsTarget.app;
+          case DeviceLocationFailure.unavailable:
+            _currentLocationError =
+                'Kesin konum alınamadı. Açık bir alanda tekrar dene veya kendin seç.';
+        }
+      });
+    }
+  }
+
+  Future<void> _openLocationSettings() async {
+    switch (_locationSettingsTarget) {
+      case _LocationSettingsTarget.app:
+        await DeviceLocationService.openAppSettings();
+      case _LocationSettingsTarget.device:
+        await DeviceLocationService.openLocationSettings();
+      case _LocationSettingsTarget.none:
+        return;
+    }
+  }
+
   Future<void> _chooseCountry() async {
     final selected = await showSearch<_CountryChoice?>(
       context: context,
@@ -290,13 +395,24 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   Future<void> _save() async {
     if (_pickedMedia.isEmpty || _saving) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_locationMode == _LocationMode.current &&
+        _currentDeviceLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Önce “Mevcut konumumu bul” seçeneğine dokunmalısın.'),
+        ),
+      );
+      return;
+    }
     if (_requiresManualLocation &&
         _countryCode == 'TR' &&
         (_provincePlate == null || _district == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Otomatik adresi tamamlanamayan medyalar için il ve ilçe zorunludur.',
+            _locationMode == _LocationMode.manual
+                ? 'Konumu kaydetmek için il ve ilçe seçmelisin.'
+                : 'GPS noktasının adresini tamamlamak için il ve ilçe seçmelisin.',
           ),
         ),
       );
@@ -311,7 +427,11 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     try {
       final country = _selectedCountry;
       final province = _selectedProvince;
-      final fallbackCoordinates = _requiresManualLocation
+      final needsFallbackCoordinates =
+          _locationMode == _LocationMode.manual ||
+          (_locationMode == _LocationMode.photo &&
+              _photoModeRequiresManualLocation);
+      final fallbackCoordinates = needsFallbackCoordinates
           ? await LocationResolver.resolve(
               countryName: country.name,
               provinceName: province?.name,
@@ -329,7 +449,11 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       final memories = <TravelMemory>[];
       for (var index = 0; index < _pickedMedia.length; index++) {
         final item = _pickedMedia[index];
-        final automaticLocation = item.automaticLocation;
+        final automaticLocation = switch (_locationMode) {
+          _LocationMode.photo => item.automaticLocation,
+          _LocationMode.current => _currentDeviceLocation,
+          _LocationMode.manual => null,
+        };
         final automaticAddressResolved =
             automaticLocation?.addressResolved == true;
         final countryCode = automaticAddressResolved
@@ -495,12 +619,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: widget.accentColor,
                 ),
-                onPressed: _analyzingLocations
-                    ? null
-                    : () {
-                        _videoController?.pause();
-                        setState(() => _step = 1);
-                      },
+                onPressed: _analyzingLocations ? null : _prepareLocationStep,
                 icon: _analyzingLocations
                     ? const SizedBox(
                         width: 18,
@@ -771,6 +890,264 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     );
   }
 
+  String get _locationHeaderText => switch (_locationMode) {
+    _LocationMode.photo =>
+      _photoModeRequiresManualLocation
+          ? '$_automaticLocationCount GPS noktası hazır • '
+                '$_missingLocationCount medya için adres seç'
+          : 'Fotoğrafların kayıtlı GPS noktaları hazır',
+    _LocationMode.current =>
+      _currentDeviceLocation == null
+          ? 'Mevcut konumunu bulup tüm medyalara uygula'
+          : _currentDeviceLocation!.addressResolved
+          ? 'Mevcut konum ve tam adres hazır'
+          : 'GPS noktası hazır • adresi kendin tamamla',
+    _LocationMode.manual => 'Harita konumunu ülke, il ve ilçeyle kendin seç',
+  };
+
+  String get _manualLocationHeading => switch (_locationMode) {
+    _LocationMode.photo =>
+      'Otomatik adresi tamamlanamayan $_missingLocationCount medya için ortak konum',
+    _LocationMode.current =>
+      'GPS noktası bulundu • il ve ilçe bilgisini kendin tamamla',
+    _LocationMode.manual => 'Konumu kendin belirle',
+  };
+
+  String get _saveButtonText {
+    final mediaLabel = _pickedMedia.length == 1
+        ? 'Anıyı'
+        : '${_pickedMedia.length} medyayı';
+    return switch (_locationMode) {
+      _LocationMode.photo => '$mediaLabel fotoğraf konumuyla kaydet',
+      _LocationMode.current => '$mediaLabel mevcut konumla kaydet',
+      _LocationMode.manual => '$mediaLabel seçtiğim konumla kaydet',
+    };
+  }
+
+  Widget _buildLocationModeSelector() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFDCE5E1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Konum nasıl belirlensin?',
+            style: GoogleFonts.outfit(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF183D3D),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'İstediğin yöntemi seçebilir, kaydetmeden önce değiştirebilirsin.',
+            style: GoogleFonts.inter(
+              fontSize: 11,
+              height: 1.35,
+              color: const Color(0xFF6C7B78),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _LocationModeOption(
+            icon: Icons.auto_awesome_rounded,
+            title: 'Fotoğraftan otomatik al',
+            subtitle: _automaticLocationCount == 0
+                ? 'Seçilen medyada kayıtlı GPS bulunamadı'
+                : '$_automaticLocationCount medyanın çekim noktası bulundu',
+            selected: _locationMode == _LocationMode.photo,
+            enabled: _automaticLocationCount > 0,
+            onTap: () => _selectLocationMode(_LocationMode.photo),
+          ),
+          const SizedBox(height: 8),
+          _LocationModeOption(
+            icon: Icons.my_location_rounded,
+            title: 'Mevcut konumumu kullan',
+            subtitle: _currentDeviceLocation == null
+                ? 'Telefonun GPS noktasını, ilini ve ilçesini bul'
+                : '${_currentDeviceLocation!.label} • kesin nokta hazır',
+            selected: _locationMode == _LocationMode.current,
+            onTap: () => _selectLocationMode(_LocationMode.current),
+          ),
+          const SizedBox(height: 8),
+          _LocationModeOption(
+            icon: Icons.edit_location_alt_rounded,
+            title: 'Kendim seçeyim',
+            subtitle: 'Ülke, il ve ilçeyi elle belirle',
+            selected: _locationMode == _LocationMode.manual,
+            onTap: () => _selectLocationMode(_LocationMode.manual),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrentLocationCard() {
+    final location = _currentDeviceLocation;
+    final success = location != null;
+    final color = _locatingDevice
+        ? const Color(0xFF365E9D)
+        : success
+        ? const Color(0xFF276858)
+        : _currentLocationError != null
+        ? const Color(0xFF9A5B32)
+        : const Color(0xFF365E9D);
+    final background = _locatingDevice
+        ? const Color(0xFFEAF0FA)
+        : success
+        ? const Color(0xFFE7F4EE)
+        : _currentLocationError != null
+        ? const Color(0xFFFFF2E8)
+        : const Color(0xFFEAF0FA);
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: _locatingDevice
+                    ? const Padding(
+                        padding: EdgeInsets.all(11),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Icon(
+                        success
+                            ? Icons.gps_fixed_rounded
+                            : _currentLocationError != null
+                            ? Icons.location_off_rounded
+                            : Icons.my_location_rounded,
+                        color: Colors.white,
+                      ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _locatingDevice
+                          ? 'Mevcut konumun bulunuyor'
+                          : success
+                          ? location.label
+                          : _currentLocationError != null
+                          ? 'Konum alınamadı'
+                          : 'Mevcut konumunu haritaya ekle',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _locatingDevice
+                          ? 'GPS ve il/ilçe bilgileri kontrol ediliyor...'
+                          : success
+                          ? '${location.latitude.toStringAsFixed(6)}, '
+                                '${location.longitude.toStringAsFixed(6)}'
+                          : _currentLocationError ??
+                                'Yalnızca bu anıyı kaydederken kullanılır.',
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        height: 1.35,
+                        color: const Color(0xFF596967),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (success)
+                IconButton(
+                  tooltip: 'Konumu yenile',
+                  onPressed: _locatingDevice ? null : _useCurrentLocation,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+            ],
+          ),
+          if (success && _currentLocationAccuracy != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.radar_rounded, size: 16, color: color),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Yaklaşık ${_currentLocationAccuracy!.round()} m doğruluk',
+                    style: GoogleFonts.inter(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    location.addressResolved
+                        ? 'İl ve ilçe hazır'
+                        : 'Adres tamamlanmalı',
+                    style: GoogleFonts.inter(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (!success && !_locatingDevice) ...[
+            const SizedBox(height: 11),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: color),
+                    onPressed: _useCurrentLocation,
+                    icon: const Icon(Icons.gps_fixed_rounded),
+                    label: Text(
+                      _currentLocationError == null
+                          ? 'Mevcut konumumu bul'
+                          : 'Tekrar dene',
+                    ),
+                  ),
+                ),
+                if (_locationSettingsTarget !=
+                    _LocationSettingsTarget.none) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _openLocationSettings,
+                    child: const Text('Ayarlar'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildLocationStep() {
     final province = _selectedProvince;
     return Form(
@@ -799,10 +1176,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _requiresManualLocation
-                          ? '$_automaticLocationCount GPS noktası hazır • '
-                                '$_missingLocationCount medya için adres seç'
-                          : 'Tüm medyaların gerçek harita noktası hazır',
+                      _locationHeaderText,
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -813,13 +1187,20 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            if (_automaticLocationCount > 0) ...[
+            _buildLocationModeSelector(),
+            const SizedBox(height: 16),
+            if (_locationMode == _LocationMode.photo &&
+                _automaticLocationCount > 0) ...[
               _buildAutomaticLocationsCard(),
+              const SizedBox(height: 16),
+            ],
+            if (_locationMode == _LocationMode.current) ...[
+              _buildCurrentLocationCard(),
               const SizedBox(height: 16),
             ],
             if (_requiresManualLocation) ...[
               Text(
-                'Otomatik adresi tamamlanamayan $_missingLocationCount medya için ortak konum',
+                _manualLocationHeading,
                 style: GoogleFonts.outfit(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
@@ -1017,9 +1398,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                 label: Text(
                   _saving
                       ? '$_savedMediaCount/${_pickedMedia.length} haritaya ekleniyor...'
-                      : _pickedMedia.length == 1
-                      ? 'Haritaya kaydet'
-                      : '${_pickedMedia.length} medyayı haritaya kaydet',
+                      : _saveButtonText,
                 ),
               ),
             ),
@@ -1052,6 +1431,111 @@ class _PickedMedia {
       type: type,
       automaticLocation: automaticLocation,
       locationChecked: locationChecked ?? this.locationChecked,
+    );
+  }
+}
+
+class _LocationModeOption extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _LocationModeOption({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = enabled
+        ? selected
+              ? const Color(0xFF183D3D)
+              : const Color(0xFF506360)
+        : const Color(0xFFA4AEAB);
+    return Material(
+      color: selected ? const Color(0xFFE4F1EC) : const Color(0xFFF7F8F6),
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(17),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF74A894)
+                  : const Color(0xFFE2E7E4),
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 39,
+                height: 39,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? const Color(0xFF276858)
+                      : const Color(0xFFE8ECEA),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  icon,
+                  size: 21,
+                  color: selected ? Colors.white : foreground,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 10,
+                        height: 1.25,
+                        color: enabled
+                            ? const Color(0xFF71807D)
+                            : const Color(0xFFA4AEAB),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : enabled
+                    ? Icons.radio_button_unchecked_rounded
+                    : Icons.block_rounded,
+                size: 21,
+                color: selected ? const Color(0xFF276858) : foreground,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

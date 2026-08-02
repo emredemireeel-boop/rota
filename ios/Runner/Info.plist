@@ -215,6 +215,8 @@
 	<string>Gezi anılarınıza galerinizden fotoğraf ve video ekleyebilmeniz için fotoğraf arşivi erişimi gerekir.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Seçtiğiniz gezi fotoğraflarını ve videolarını cihaz galerinize indirebilmek için erişim gerekir.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Mevcut konumunuzu il, ilçe ve kesin harita noktasıyla gezi anınıza ekleyebilmek için konum erişimi gerekir.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

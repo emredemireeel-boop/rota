@@ -66,6 +66,13 @@ class MediaLocationService {
     }
   }
 
+  static Future<AutomaticMediaLocation> resolveCoordinates(
+    double latitude,
+    double longitude,
+  ) {
+    return _reverseGeocode(latitude, longitude);
+  }
+
   static (double, double)? _coordinatesFromTags(Map<String, IfdTag> tags) {
     final latitudeTag = tags['GPS GPSLatitude'];
     final longitudeTag = tags['GPS GPSLongitude'];

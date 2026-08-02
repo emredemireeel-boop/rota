@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rota/data/aegean_routes_data.dart';
@@ -100,5 +101,23 @@ void main() {
     expect(updated.capturedAt, DateTime(2026, 8, 2));
     expect(updated.mood, 'Macera');
     expect(updated.isFavorite, isTrue);
+  });
+
+  test('Android yalnızca ön planda kesin konum izinlerini ister', () {
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+
+    expect(manifest, contains('android.permission.ACCESS_COARSE_LOCATION'));
+    expect(manifest, contains('android.permission.ACCESS_FINE_LOCATION'));
+    expect(manifest, isNot(contains('ACCESS_BACKGROUND_LOCATION')));
+  });
+
+  test('iOS mevcut konum için kullanım açıklaması içerir', () {
+    final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
+
+    expect(infoPlist, contains('NSLocationWhenInUseUsageDescription'));
+    expect(infoPlist, contains('kesin harita noktasıyla'));
+    expect(infoPlist, isNot(contains('NSLocationAlwaysUsageDescription')));
   });
 }
