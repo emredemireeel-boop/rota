@@ -44,16 +44,16 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
 
   // Political map color palette (10 distinct colors)
   static const List<Color> _politicalColors = [
-    Color(0xFFE57373), // kırmızımsı
-    Color(0xFF81C784), // yeşilimsi
-    Color(0xFF64B5F6), // mavimsi
-    Color(0xFFFFD54F), // sarımsı
-    Color(0xFFBA68C8), // morunsu
-    Color(0xFF4DB6AC), // turkuaz
-    Color(0xFFFF8A65), // turuncumsu
-    Color(0xFF90A4AE), // gri-mavi
-    Color(0xFFA1887F), // kahverengi
-    Color(0xFFAED581), // açık yeşil
+    Color(0xFFB7D5B0),
+    Color(0xFFE7C49F),
+    Color(0xFFA8CDD1),
+    Color(0xFFD3C0D8),
+    Color(0xFFEBD383),
+    Color(0xFF98BFA7),
+    Color(0xFFDCA8A0),
+    Color(0xFFA9C0D3),
+    Color(0xFFD3C9AF),
+    Color(0xFFBDD6CA),
   ];
 
   // Pre-computed province color indices (plate code -> color index)
@@ -182,10 +182,10 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
       final color = _politicalColors[colorIdx];
 
       // Try multiple formats that the package might use
-      colors['TR-$code'] = color.withValues(alpha: 0.65);
-      colors['tr-$code'] = color.withValues(alpha: 0.65);
-      colors['TR$code'] = color.withValues(alpha: 0.65);
-      colors[code] = color.withValues(alpha: 0.65);
+      colors['TR-$code'] = color;
+      colors['tr-$code'] = color;
+      colors['TR$code'] = color;
+      colors[code] = color;
     }
 
     // Highlight selected province
@@ -244,15 +244,16 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      margin: const EdgeInsets.fromLTRB(18, 12, 18, 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.white.withValues(alpha: 0.97),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 15,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF153F35).withValues(alpha: 0.12),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
           ),
         ],
       ),
@@ -260,19 +261,19 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
         children: [
           // Map Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            padding: const EdgeInsets.fromLTRB(16, 15, 10, 5),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE30A17).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
+                    color: const Color(0xFF153F35),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
-                    Icons.map_rounded,
-                    color: Color(0xFFE30A17),
-                    size: 20,
+                    Icons.explore_rounded,
+                    color: Colors.white,
+                    size: 22,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -283,20 +284,21 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
                       Text(
                         _zoomed && _selectedProvince != null
                             ? _selectedProvince!.name
-                            : 'Türkiye Haritası',
+                            : 'Türkiye’nin 81 İli',
                         style: GoogleFonts.outfit(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1A2B4A),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF153F35),
                         ),
                       ),
                       Text(
                         _zoomed && _selectedProvince != null
                             ? '${_selectedProvince!.districts.length} ilçe • İl detayı için tekrar tıkla'
-                            : 'İl seçmek için haritaya dokun',
+                            : 'Bir ile dokun, ilçelerini ve rotalarını keşfet',
                         style: GoogleFonts.inter(
-                          fontSize: 11,
-                          color: const Color(0xFF94A3B8),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF71807C),
                         ),
                       ),
                     ],
@@ -306,7 +308,7 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
                   IconButton(
                     onPressed: _onZoomOut,
                     icon: const Icon(Icons.zoom_out_map_rounded, size: 22),
-                    color: const Color(0xFF64748B),
+                    color: const Color(0xFF153F35),
                     tooltip: 'Geri dön',
                   ),
               ],
@@ -328,22 +330,26 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
           // Political map label
           if (!_zoomed)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
                     Icons.public_rounded,
                     size: 14,
-                    color: const Color(0xFF94A3B8),
+                    color: const Color(0xFF276858),
                   ),
                   const SizedBox(width: 4),
-                  Text(
-                    '81 İl • Siyasi Harita',
-                    style: GoogleFonts.inter(
-                      fontSize: 11,
-                      color: const Color(0xFF94A3B8),
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      '81 il • Tıklanabilir siyasi harita',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.inter(
+                        fontSize: 11,
+                        color: const Color(0xFF71807C),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -356,29 +362,69 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
 
   Widget _buildMapView() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-      child: SizedBox(
-        height: 200,
-        child: InteractiveViewer(
-          minScale: 1.0,
-          maxScale: 10.0,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              SimpleMap(
-                instructions: SMapTurkey.instructions,
-                defaultColor: const Color(0xFFE2E8F0),
-                colors: _buildColorMap(),
-                callback: _onProvinceTap,
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final mapHeight = (constraints.maxWidth / 1.48)
+              .clamp(275.0, 520.0)
+              .toDouble();
+          const mapPadding = EdgeInsets.fromLTRB(7, 12, 7, 12);
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              width: constraints.maxWidth,
+              height: mapHeight,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFE6F4F2), Color(0xFFD4EBEA)],
+                ),
               ),
-              TurkeyProvinceLabels(
-                highlightedPlates: {
-                  if (_selectedProvince != null) _selectedProvince!.plateCode,
-                },
+              child: InteractiveViewer(
+                minScale: 1,
+                maxScale: 8,
+                boundaryMargin: const EdgeInsets.all(70),
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  height: mapHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Padding(
+                        padding: mapPadding,
+                        child: SimpleMap(
+                          key: const ValueKey('turkey-political-map-shapes'),
+                          instructions: SMapTurkey.instructions,
+                          fit: BoxFit.fill,
+                          defaultColor: const Color(0xFFD8DDD9),
+                          colors: _buildColorMap(),
+                          countryBorder: CountryBorder(
+                            color: Colors.white.withValues(alpha: 0.96),
+                            width: 1.25,
+                          ),
+                          callback: _onProvinceTap,
+                        ),
+                      ),
+                      Padding(
+                        padding: mapPadding,
+                        child: TurkeyProvinceLabels(
+                          key: const ValueKey('turkey-political-map-labels'),
+                          highlightedPlates: {
+                            if (_selectedProvince != null)
+                              _selectedProvince!.plateCode,
+                          },
+                          selectedPlate: _selectedProvince?.plateCode,
+                          showAll: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../data/turkey_data.dart';
 import '../services/memory_store.dart';
+import '../theme/rota_theme.dart';
 import '../widgets/rota_banner_ad.dart';
 import '../widgets/turkey_map_widget.dart';
 import 'province_detail_screen.dart';
 
 class TurkeyScreen extends StatefulWidget {
-  const TurkeyScreen({super.key});
+  final bool showBannerAd;
+
+  const TurkeyScreen({super.key, this.showBannerAd = true});
   @override
   State<TurkeyScreen> createState() => _TurkeyScreenState();
 }
@@ -54,200 +57,45 @@ class _TurkeyScreenState extends State<TurkeyScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      bottomNavigationBar: const RotaBannerAd(),
+      backgroundColor: RotaColors.cream,
+      bottomNavigationBar: widget.showBannerAd ? const RotaBannerAd() : null,
       body: CustomScrollView(
         slivers: [
-          // App Bar
-          SliverAppBar(
-            expandedHeight: 200,
-            floating: false,
-            pinned: true,
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            leading: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                color: Color(0xFF1A2B4A),
-              ),
-              onPressed: () => Navigator.pop(context),
-            ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFFE30A17),
-                      Color(0xFFCE0A14),
-                      Color(0xFFAA0810),
-                    ],
-                  ),
-                ),
-                child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 60, 24, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text('🇹🇷', style: TextStyle(fontSize: 36)),
-                            const SizedBox(width: 12),
-                            Text(
-                              'Türkiye',
-                              style: GoogleFonts.outfit(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '81 İl • 7 Bölge • Sınırsız Keşif',
-                          style: GoogleFonts.inter(
-                            fontSize: 14,
-                            color: Colors.white.withValues(alpha: 0.85),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              collapseMode: CollapseMode.parallax,
-            ),
-          ),
-
-          // Interactive Map
           SliverToBoxAdapter(
-            child: InteractiveTurkeyMap(
-              onProvinceSelected: (province) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ProvinceDetailScreen(province: province),
-                  ),
-                );
-              },
-            ),
+            child: _TurkeyExplorerHeader(onBack: () => Navigator.pop(context)),
           ),
-
+          SliverToBoxAdapter(child: _buildSearchBar()),
+          SliverToBoxAdapter(child: _buildRegionFilters()),
+          SliverToBoxAdapter(
+            child: InteractiveTurkeyMap(onProvinceSelected: _openProvince),
+          ),
           if ((_selectedRegion == 'Tümü' || _selectedRegion == 'Ege') &&
               _searchQuery.isEmpty)
             SliverToBoxAdapter(child: _buildAegeanSpotlight()),
-
-          // Search Bar
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                  decoration: InputDecoration(
-                    hintText: 'İl ara... (isim veya plaka kodu)',
-                    hintStyle: GoogleFonts.inter(
-                      color: const Color(0xFF94A3B8),
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      color: Color(0xFF94A3B8),
-                    ),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 20),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Region Filter
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 44,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: _regions.length,
-                itemBuilder: (ctx, i) {
-                  final r = _regions[i];
-                  final sel = r == _selectedRegion;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: FilterChip(
-                      label: Text(
-                        r,
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-                          color: sel ? Colors.white : const Color(0xFF475569),
-                        ),
-                      ),
-                      selected: sel,
-                      onSelected: (_) => setState(() => _selectedRegion = r),
-                      selectedColor: const Color(0xFFE30A17),
-                      backgroundColor: Colors.white,
-                      side: BorderSide(
-                        color: sel
-                            ? Colors.transparent
-                            : const Color(0xFFE2E8F0),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      showCheckmark: false,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-
           const SliverToBoxAdapter(child: SizedBox(height: 8)),
-
-          // Result count
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-              child: Text(
-                '${_filtered.length} il listeleniyor',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: const Color(0xFF94A3B8),
-                ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.explore_outlined,
+                    size: 18,
+                    color: RotaColors.forest,
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    '${_filtered.length} keşif rotası',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: RotaColors.inkSoft,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-
-          // Province List
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             sliver: SliverList(
@@ -255,19 +103,107 @@ class _TurkeyScreenState extends State<TurkeyScreen> {
                 final p = _filtered[i];
                 return _ProvinceCard(
                   province: p,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ProvinceDetailScreen(province: p),
-                      ),
-                    );
-                  },
+                  onTap: () => _openProvince(p),
                 );
               }, childCount: _filtered.length),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openProvince(Province province) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProvinceDetailScreen(province: province),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFD7E2DD)),
+          boxShadow: [
+            BoxShadow(
+              color: RotaColors.ink.withValues(alpha: 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: TextField(
+          controller: _searchCtrl,
+          onChanged: (value) => setState(() => _searchQuery = value),
+          decoration: InputDecoration(
+            hintText: 'İl adı veya plaka kodu ara',
+            hintStyle: GoogleFonts.inter(
+              color: const Color(0xFF71807C),
+              fontWeight: FontWeight.w600,
+            ),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              size: 27,
+              color: RotaColors.ink,
+            ),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Temizle',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                  )
+                : null,
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 18),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRegionFilters() {
+    return SizedBox(
+      height: 52,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: _regions.length,
+        itemBuilder: (context, index) {
+          final region = _regions[index];
+          final selected = region == _selectedRegion;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: FilterChip(
+              label: Text(region),
+              labelStyle: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : RotaColors.inkSoft,
+              ),
+              selected: selected,
+              onSelected: (_) => setState(() => _selectedRegion = region),
+              selectedColor: RotaColors.ink,
+              backgroundColor: Colors.white.withValues(alpha: 0.9),
+              side: BorderSide(
+                color: selected ? RotaColors.ink : const Color(0xFFDCE4E0),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+              showCheckmark: false,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            ),
+          );
+        },
       ),
     );
   }
@@ -382,6 +318,128 @@ class _TurkeyScreenState extends State<TurkeyScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TurkeyExplorerHeader extends StatelessWidget {
+  final VoidCallback onBack;
+
+  const _TurkeyExplorerHeader({required this.onBack});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+        height: 210,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFFFFBF0), Color(0xFFE7F2EC)],
+          ),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: Colors.white, width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: RotaColors.ink.withValues(alpha: 0.11),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -12,
+              bottom: -8,
+              child: Icon(
+                Icons.landscape_rounded,
+                size: 150,
+                color: RotaColors.sage.withValues(alpha: 0.2),
+              ),
+            ),
+            Positioned(
+              right: 30,
+              top: 18,
+              child: Icon(
+                Icons.air_rounded,
+                size: 35,
+                color: const Color(0xFFB9864F).withValues(alpha: 0.32),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Material(
+                        color: RotaColors.ink,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          onTap: onBack,
+                          customBorder: const CircleBorder(),
+                          child: const SizedBox(
+                            width: 45,
+                            height: 45,
+                            child: Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.82),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: const Color(0xFFDCE7E1)),
+                        ),
+                        child: Text(
+                          '🇹🇷  Türkiye',
+                          style: GoogleFonts.inter(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: RotaColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    'Türkiye’yi Keşfet',
+                    style: GoogleFonts.outfit(
+                      fontSize: 31,
+                      height: 1,
+                      fontWeight: FontWeight.w900,
+                      color: RotaColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    '81 il, 7 bölge ve sana özel binlerce rota',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: RotaColors.forest,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
