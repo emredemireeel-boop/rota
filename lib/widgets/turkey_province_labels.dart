@@ -6,8 +6,13 @@ import '../data/turkey_data.dart';
 /// il adlarını yerleştirir.
 class TurkeyProvinceLabels extends StatelessWidget {
   final Set<int> highlightedPlates;
+  final bool showAll;
 
-  const TurkeyProvinceLabels({super.key, this.highlightedPlates = const {}});
+  const TurkeyProvinceLabels({
+    super.key,
+    this.highlightedPlates = const {},
+    this.showAll = true,
+  });
 
   static const _minLongitude = 25.55;
   static const _maxLongitude = 44.85;
@@ -20,6 +25,26 @@ class TurkeyProvinceLabels extends StatelessWidget {
     3: 'Afyon',
     46: 'K.Maraş',
     63: 'Ş.Urfa',
+  };
+
+  // Telefon ekranında 81 etiketi aynı anda gösterilirse özellikle Marmara ve
+  // İç Anadolu'da kaçınılmaz olarak üst üste gelir. İlk görünümde yön bulmaya
+  // yetecek merkezler gösterilir; kazınan iller her zaman görünür kalır.
+  static const Set<int> _anchorPlates = {
+    1, // Adana
+    6, // Ankara
+    7, // Antalya
+    16, // Bursa
+    21, // Diyarbakır
+    25, // Erzurum
+    27, // Gaziantep
+    34, // İstanbul
+    35, // İzmir
+    38, // Kayseri
+    42, // Konya
+    55, // Samsun
+    61, // Trabzon
+    65, // Van
   };
 
   // Şehir merkezleri ile il geometrilerinin görsel merkezi her zaman aynı
@@ -47,9 +72,16 @@ class TurkeyProvinceLabels extends StatelessWidget {
           final mapHeight = constraints.maxHeight;
           final scale = (mapWidth / 360).clamp(0.82, 1.18).toDouble();
 
+          final visibleProvinces = turkeyProvinces.where(
+            (province) =>
+                showAll ||
+                highlightedPlates.contains(province.plateCode) ||
+                _anchorPlates.contains(province.plateCode),
+          );
+
           return Stack(
             clipBehavior: Clip.hardEdge,
-            children: turkeyProvinces.map((province) {
+            children: visibleProvinces.map((province) {
               final rawX =
                   (province.lng - _minLongitude) /
                   (_maxLongitude - _minLongitude);

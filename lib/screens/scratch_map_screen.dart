@@ -706,25 +706,32 @@ class _ScratchMapCard extends StatelessWidget {
             child: InteractiveViewer(
               minScale: 1,
               maxScale: isTurkey ? 9 : 7,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
-                child: Stack(
-                  key: ValueKey('${mode.name}:$visitedCount'),
-                  fit: StackFit.expand,
-                  children: [
-                    SimpleMap(
-                      instructions: isTurkey
-                          ? SMapTurkey.instructions
-                          : SMapWorld.instructions,
-                      defaultColor: const Color(0xFFE8E8E2),
-                      colors: isTurkey ? turkeyColors : worldColors,
-                      callback: isTurkey ? onProvinceTap : onCountryTap,
+              child: Align(
+                alignment: Alignment.center,
+                child: AspectRatio(
+                  aspectRatio: isTurkey ? 1.9 : 1.8,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    child: Stack(
+                      key: ValueKey('${mode.name}:$visitedCount'),
+                      fit: StackFit.expand,
+                      children: [
+                        SimpleMap(
+                          instructions: isTurkey
+                              ? SMapTurkey.instructions
+                              : SMapWorld.instructions,
+                          defaultColor: const Color(0xFFD5DBDF),
+                          colors: isTurkey ? turkeyColors : worldColors,
+                          callback: isTurkey ? onProvinceTap : onCountryTap,
+                        ),
+                        if (isTurkey)
+                          TurkeyProvinceLabels(
+                            highlightedPlates: visitedProvincePlates,
+                            showAll: false,
+                          ),
+                      ],
                     ),
-                    if (isTurkey)
-                      TurkeyProvinceLabels(
-                        highlightedPlates: visitedProvincePlates,
-                      ),
-                  ],
+                  ),
                 ),
               ),
             ),

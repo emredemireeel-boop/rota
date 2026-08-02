@@ -50,4 +50,22 @@ void main() {
     expect(find.text('K.Maraş'), findsOneWidget);
     expect(find.text('Ş.Urfa'), findsOneWidget);
   });
+
+  testWidgets('telefon görünümünde yalnızca yön bulma etiketleri gösterilir', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          width: 360,
+          height: 190,
+          child: TurkeyProvinceLabels(showAll: false),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('province-label-34')), findsOneWidget);
+    expect(find.byKey(const ValueKey('province-label-6')), findsOneWidget);
+    expect(find.byKey(const ValueKey('province-label-58')), findsNothing);
+  });
 }
