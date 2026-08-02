@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rota/screens/turkey_screen.dart';
 import 'package:rota/widgets/turkey_map_widget.dart';
+import 'package:rota/widgets/turkey_province_labels.dart';
 
 Future<void> _loadFonts() async {
   final iconFont = FontLoader('MaterialIcons')
@@ -66,5 +67,9 @@ void main() {
     expect(labels.top, closeTo(shapes.top, 0.1));
     expect(labels.width, closeTo(shapes.width, 0.1));
     expect(labels.height, closeTo(shapes.height, 0.1));
+    expect(
+      shapes.width / shapes.height,
+      closeTo(turkeyPoliticalMapAspectRatio, 0.01),
+    );
   });
 }

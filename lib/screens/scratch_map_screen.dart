@@ -757,7 +757,9 @@ class _ScratchMapCardState extends State<_ScratchMapCard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final mapHeight = _isTurkey
-            ? (constraints.maxWidth / 1.22).clamp(285.0, 580.0).toDouble()
+            ? (constraints.maxWidth / turkeyPoliticalMapAspectRatio + 120)
+                  .clamp(285.0, 500.0)
+                  .toDouble()
             : (constraints.maxWidth / 1.55).clamp(260.0, 490.0).toDouble();
         return Container(
           decoration: BoxDecoration(
@@ -795,55 +797,45 @@ class _ScratchMapCardState extends State<_ScratchMapCard> {
                           width: constraints.maxWidth,
                           height: mapHeight,
                           child: RepaintBoundary(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Padding(
-                                  padding: EdgeInsets.fromLTRB(
-                                    _isTurkey ? 4 : 8,
-                                    _isTurkey ? 8 : 18,
-                                    _isTurkey ? 4 : 8,
-                                    _isTurkey ? 8 : 18,
-                                  ),
-                                  child: SimpleMap(
-                                    instructions: _isTurkey
-                                        ? SMapTurkey.instructions
-                                        : SMapWorld.instructions,
-                                    fit: BoxFit.fill,
-                                    defaultColor: const Color(0xFFD8DDD9),
-                                    colors: _isTurkey
-                                        ? widget.turkeyColors
-                                        : widget.worldColors,
-                                    countryBorder: CountryBorder(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.92,
+                            child: _isTurkey
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
                                       ),
-                                      width: _isTurkey ? 1.25 : 0.7,
+                                      child: TurkeyPoliticalMapCanvas(
+                                        colors: widget.turkeyColors,
+                                        onProvinceTap: widget.onProvinceTap,
+                                        highlightedPlates:
+                                            widget.visitedProvincePlates,
+                                        selectedPlate:
+                                            widget.selectedProvincePlate,
+                                        mapScale: _scale,
+                                        showAllLabels: _scale >= 2.15,
+                                      ),
                                     ),
-                                    callback: _isTurkey
-                                        ? widget.onProvinceTap
-                                        : widget.onCountryTap,
-                                  ),
-                                ),
-                                if (_isTurkey)
-                                  Padding(
+                                  )
+                                : Padding(
                                     padding: const EdgeInsets.fromLTRB(
-                                      4,
                                       8,
-                                      4,
+                                      18,
                                       8,
+                                      18,
                                     ),
-                                    child: TurkeyProvinceLabels(
-                                      highlightedPlates:
-                                          widget.visitedProvincePlates,
-                                      selectedPlate:
-                                          widget.selectedProvincePlate,
-                                      mapScale: _scale,
-                                      showAll: _scale >= 2.15,
+                                    child: SimpleMap(
+                                      instructions: SMapWorld.instructions,
+                                      fit: BoxFit.contain,
+                                      defaultColor: const Color(0xFFD8DDD9),
+                                      colors: widget.worldColors,
+                                      countryBorder: CountryBorder(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.92,
+                                        ),
+                                        width: 0.7,
+                                      ),
+                                      callback: widget.onCountryTap,
                                     ),
                                   ),
-                              ],
-                            ),
                           ),
                         ),
                       ),

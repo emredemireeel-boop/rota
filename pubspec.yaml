@@ -1,7 +1,7 @@
 name: rota
 description: "Rota Dünya - Türkiye ve dünya seyahat anıları uygulaması"
 publish_to: 'none'
-version: 1.7.1+21
+version: 1.7.2+22
 
 environment:
   sdk: ^3.10.4

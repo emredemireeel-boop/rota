@@ -1,7 +1,67 @@
 import 'package:flutter/material.dart';
+import 'package:countries_world_map/countries_world_map.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/turkey_data.dart';
+
+/// Paket içindeki Türkiye SVG'sinin özgün 792.5976 × 334.55841 görünüm alanı.
+/// Harita bu oran dışında çizilirse iller dikey veya yatay olarak esner.
+const double turkeyPoliticalMapAspectRatio = 792.5976 / 334.55841;
+
+/// İl şekilleri ile etiketleri aynı doğal oranlı koordinat düzleminde tutar.
+class TurkeyPoliticalMapCanvas extends StatelessWidget {
+  final Map<String, Color> colors;
+  final void Function(String, String, TapUpDetails) onProvinceTap;
+  final Set<int> highlightedPlates;
+  final int? selectedPlate;
+  final double mapScale;
+  final bool showAllLabels;
+  final Key? shapesKey;
+  final Key? labelsKey;
+
+  const TurkeyPoliticalMapCanvas({
+    super.key,
+    required this.colors,
+    required this.onProvinceTap,
+    this.highlightedPlates = const {},
+    this.selectedPlate,
+    this.mapScale = 1,
+    this.showAllLabels = false,
+    this.shapesKey,
+    this.labelsKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: turkeyPoliticalMapAspectRatio,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          SimpleMap(
+            key: shapesKey,
+            instructions: SMapTurkey.instructions,
+            fit: BoxFit.contain,
+            defaultColor: const Color(0xFFD8DDD9),
+            colors: colors,
+            countryBorder: CountryBorder(
+              color: Colors.white.withValues(alpha: 0.96),
+              width: 1.25,
+            ),
+            callback: onProvinceTap,
+          ),
+          TurkeyProvinceLabels(
+            key: labelsKey,
+            highlightedPlates: highlightedPlates,
+            selectedPlate: selectedPlate,
+            mapScale: mapScale,
+            showAll: showAllLabels,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 /// Türkiye SVG haritasının üstüne, haritayla birlikte yakınlaşıp uzaklaşan
 /// il adlarını yerleştirir.

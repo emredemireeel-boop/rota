@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:countries_world_map/countries_world_map.dart';
 import 'package:district_picker_turkey_map/district_picker_turkey_map.dart';
 import '../data/turkey_data.dart';
 import 'turkey_province_labels.dart';
@@ -365,10 +364,10 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final mapHeight = (constraints.maxWidth / 1.48)
-              .clamp(275.0, 520.0)
-              .toDouble();
-          const mapPadding = EdgeInsets.fromLTRB(7, 12, 7, 12);
+          final mapHeight =
+              (constraints.maxWidth / turkeyPoliticalMapAspectRatio + 28)
+                  .clamp(190.0, 420.0)
+                  .toDouble();
           return ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: Container(
@@ -388,37 +387,26 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
                 child: SizedBox(
                   width: constraints.maxWidth,
                   height: mapHeight,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Padding(
-                        padding: mapPadding,
-                        child: SimpleMap(
-                          key: const ValueKey('turkey-political-map-shapes'),
-                          instructions: SMapTurkey.instructions,
-                          fit: BoxFit.fill,
-                          defaultColor: const Color(0xFFD8DDD9),
-                          colors: _buildColorMap(),
-                          countryBorder: CountryBorder(
-                            color: Colors.white.withValues(alpha: 0.96),
-                            width: 1.25,
-                          ),
-                          callback: _onProvinceTap,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7),
+                      child: TurkeyPoliticalMapCanvas(
+                        shapesKey: const ValueKey(
+                          'turkey-political-map-shapes',
                         ),
-                      ),
-                      Padding(
-                        padding: mapPadding,
-                        child: TurkeyProvinceLabels(
-                          key: const ValueKey('turkey-political-map-labels'),
-                          highlightedPlates: {
-                            if (_selectedProvince != null)
-                              _selectedProvince!.plateCode,
-                          },
-                          selectedPlate: _selectedProvince?.plateCode,
-                          showAll: false,
+                        labelsKey: const ValueKey(
+                          'turkey-political-map-labels',
                         ),
+                        colors: _buildColorMap(),
+                        onProvinceTap: _onProvinceTap,
+                        highlightedPlates: {
+                          if (_selectedProvince != null)
+                            _selectedProvince!.plateCode,
+                        },
+                        selectedPlate: _selectedProvince?.plateCode,
+                        showAllLabels: false,
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
