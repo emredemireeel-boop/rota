@@ -40,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
           icon: Icons.account_balance_rounded,
         ),
         (
-          title: 'Yeni bir ülkeye merhaba',
+          title: 'Yeni bir rotaya merhaba',
           subtitle: 'Dünya haritasından sıradaki rotanı keşfet',
           icon: Icons.flight_takeoff_rounded,
         ),
