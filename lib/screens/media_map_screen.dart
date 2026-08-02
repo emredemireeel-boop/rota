@@ -65,8 +65,13 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
   List<_MemoryPlace> _places(List<TravelMemory> memories) {
     final grouped = <String, List<TravelMemory>>{};
     for (final memory in memories) {
-      if (_pointFor(memory) == null) continue;
-      grouped.putIfAbsent(memory.locationKey, () => []).add(memory);
+      final point = _pointFor(memory);
+      if (point == null) continue;
+      final key = memory.hasCoordinates
+          ? 'geo:${point.latitude.toStringAsFixed(5)}:'
+                '${point.longitude.toStringAsFixed(5)}'
+          : memory.locationKey;
+      grouped.putIfAbsent(key, () => []).add(memory);
     }
     return grouped.entries
         .map(
@@ -199,7 +204,9 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => LocationGalleryScreen(
-                                      locationKey: place.key,
+                                      memoryIds: place.memories
+                                          .map((memory) => memory.id)
+                                          .toSet(),
                                       title: place.memories.first.locationLabel,
                                     ),
                                   ),
@@ -387,9 +394,9 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
                             const SizedBox(height: 7),
                             Text(
                               _mode == MemoryMapMode.turkey
-                                  ? 'Fotoğraf veya video ekle; il ve ilçe '
-                                        'seçtiğinde burada yuvarlak olarak '
-                                        'görünsün.'
+                                  ? 'Fotoğraf ekle; kayıtlı GPS konumu varsa '
+                                        'tam çekildiği noktada, yoksa seçtiğin '
+                                        'il ve ilçede görünsün.'
                                   : 'Türkiye dahil herhangi bir ülkedeki '
                                         'fotoğraf ve videoların burada '
                                         'görünsün.',

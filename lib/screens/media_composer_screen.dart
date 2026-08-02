@@ -12,6 +12,7 @@ import '../data/turkey_data.dart';
 import '../models/memory_location.dart';
 import '../models/travel_memory.dart';
 import '../services/location_resolver.dart';
+import '../services/media_location_service.dart';
 import '../services/media_storage.dart';
 import '../services/memory_store.dart';
 
@@ -40,6 +41,9 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   int _step = 0;
   bool _saving = false;
   int _savedMediaCount = 0;
+  bool _analyzingLocations = false;
+  int _analyzedLocationCount = 0;
+  int _locationAnalysisRun = 0;
   String _countryCode = 'TR';
   int? _provincePlate;
   String? _district;
@@ -53,6 +57,24 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       _pickedMedia.where((item) => item.type == TravelMediaType.image).length;
 
   int get _videoCount => _pickedMedia.length - _photoCount;
+
+  int get _automaticLocationCount =>
+      _pickedMedia.where((item) => item.automaticLocation != null).length;
+
+  int get _missingLocationCount => _pickedMedia
+      .where(
+        (item) =>
+            item.locationChecked &&
+            (item.automaticLocation == null ||
+                !item.automaticLocation!.addressResolved),
+      )
+      .length;
+
+  bool get _requiresManualLocation => _pickedMedia.any(
+    (item) =>
+        item.automaticLocation == null ||
+        !item.automaticLocation!.addressResolved,
+  );
 
   static const _moods = <(String, String)>[
     ('Mutlu', '😊'),
@@ -127,10 +149,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       } else {
         file = await _picker.pickImage(
           source: source,
-          maxWidth: 1800,
-          maxHeight: 1800,
-          imageQuality: 82,
-          requestFullMetadata: false,
+          requestFullMetadata: true,
         );
       }
       if (file == null || !mounted) return;
@@ -146,8 +165,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   Future<void> _pickMultipleMedia({bool append = false}) async {
     try {
       final files = await _picker.pickMultipleMedia(
-        imageQuality: 86,
-        requestFullMetadata: false,
+        requestFullMetadata: true,
         limit: 50,
       );
       if (files.isEmpty || !mounted) return;
@@ -157,7 +175,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       final combined = append ? [..._pickedMedia, ...picked] : picked;
       final unique = <String, _PickedMedia>{};
       for (final item in combined) {
-        unique[item.file.path] = item;
+        unique.putIfAbsent(item.file.path, () => item);
       }
       await _setPickedMedia(unique.values.take(50).toList());
     } catch (_) {
@@ -186,6 +204,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   }
 
   Future<void> _setPickedMedia(List<_PickedMedia> items) async {
+    final analysisRun = ++_locationAnalysisRun;
     await _videoController?.dispose();
     _videoController = null;
     if (items.length == 1 && items.first.type == TravelMediaType.video) {
@@ -196,7 +215,42 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       _videoController = controller;
     }
     if (!mounted) return;
-    setState(() => _pickedMedia = items);
+    setState(() {
+      _pickedMedia = items;
+      _analyzedLocationCount = items
+          .where((item) => item.locationChecked)
+          .length;
+      _analyzingLocations = items.any((item) => !item.locationChecked);
+    });
+    if (_analyzingLocations) {
+      await _analyzeMediaLocations(analysisRun);
+    }
+  }
+
+  Future<void> _analyzeMediaLocations(int analysisRun) async {
+    final pending = _pickedMedia
+        .where((item) => !item.locationChecked)
+        .toList(growable: false);
+    for (final item in pending) {
+      final location = await MediaLocationService.detect(item.file, item.type);
+      if (!mounted || analysisRun != _locationAnalysisRun) return;
+      final index = _pickedMedia.indexWhere(
+        (current) => current.file.path == item.file.path,
+      );
+      if (index < 0) continue;
+      setState(() {
+        _pickedMedia = [..._pickedMedia]
+          ..[index] = _pickedMedia[index].copyWith(
+            automaticLocation: location,
+            locationChecked: true,
+          );
+        _analyzedLocationCount = _pickedMedia
+            .where((current) => current.locationChecked)
+            .length;
+      });
+    }
+    if (!mounted || analysisRun != _locationAnalysisRun) return;
+    setState(() => _analyzingLocations = false);
   }
 
   Future<void> _removePickedMedia(int index) async {
@@ -236,9 +290,15 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   Future<void> _save() async {
     if (_pickedMedia.isEmpty || _saving) return;
     if (!_formKey.currentState!.validate()) return;
-    if (_countryCode == 'TR' && (_provincePlate == null || _district == null)) {
+    if (_requiresManualLocation &&
+        _countryCode == 'TR' &&
+        (_provincePlate == null || _district == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Türkiye için il ve ilçe zorunludur.')),
+        const SnackBar(
+          content: Text(
+            'Otomatik adresi tamamlanamayan medyalar için il ve ilçe zorunludur.',
+          ),
+        ),
       );
       return;
     }
@@ -251,11 +311,13 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     try {
       final country = _selectedCountry;
       final province = _selectedProvince;
-      final coordinates = await LocationResolver.resolve(
-        countryName: country.name,
-        provinceName: province?.name,
-        districtName: _district,
-      );
+      final fallbackCoordinates = _requiresManualLocation
+          ? await LocationResolver.resolve(
+              countryName: country.name,
+              provinceName: province?.name,
+              districtName: _district,
+            )
+          : null;
       final now = DateTime.now();
       final capturedAt = DateTime(
         _date.year,
@@ -267,6 +329,13 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       final memories = <TravelMemory>[];
       for (var index = 0; index < _pickedMedia.length; index++) {
         final item = _pickedMedia[index];
+        final automaticLocation = item.automaticLocation;
+        final automaticAddressResolved =
+            automaticLocation?.addressResolved == true;
+        final countryCode = automaticAddressResolved
+            ? automaticLocation!.countryCode
+            : _countryCode;
+        final isTurkey = countryCode == 'TR';
         final persistedPath = await MediaStorage.persist(item.file, item.type);
         persistedPaths.add(persistedPath);
         final defaultTitle = item.type == TravelMediaType.video
@@ -281,23 +350,41 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
         memories.add(
           TravelMemory(
             id: '${now.microsecondsSinceEpoch + index}',
-            scope: _countryCode == 'TR'
-                ? MemoryScope.turkey
-                : MemoryScope.world,
+            scope: isTurkey ? MemoryScope.turkey : MemoryScope.world,
             title: title,
             note: _noteController.text.trim(),
             capturedAt: capturedAt.add(Duration(milliseconds: index)),
             mediaPath: persistedPath,
             mediaType: item.type,
             mood: _mood,
-            latitude: coordinates.latitude,
-            longitude: coordinates.longitude,
-            provincePlate: province?.plateCode,
-            provinceName: province?.name,
-            districtName: _district,
-            countryCode: _countryCode,
-            countryName: country.name,
-            regionName: _countryCode == 'TR' ? null : 'Genel',
+            latitude:
+                automaticLocation?.latitude ?? fallbackCoordinates?.latitude,
+            longitude:
+                automaticLocation?.longitude ?? fallbackCoordinates?.longitude,
+            provincePlate: automaticAddressResolved
+                ? automaticLocation!.provincePlate
+                : isTurkey
+                ? province?.plateCode
+                : null,
+            provinceName: automaticAddressResolved
+                ? automaticLocation!.provinceName
+                : isTurkey
+                ? province?.name
+                : null,
+            districtName: automaticAddressResolved
+                ? automaticLocation!.districtName
+                : isTurkey
+                ? _district
+                : null,
+            countryCode: countryCode,
+            countryName: automaticAddressResolved
+                ? automaticLocation!.countryName
+                : country.name,
+            regionName: isTurkey
+                ? null
+                : automaticAddressResolved
+                ? automaticLocation!.regionName
+                : 'Genel',
           ),
         );
         if (mounted) setState(() => _savedMediaCount = index + 1);
@@ -363,7 +450,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Galerinden tek seferde 50 fotoğraf ve videoya kadar seçebilir, hepsini aynı konuma ekleyebilirsin.',
+            'Galerinden 50 medyaya kadar seç. Rota, fotoğraflardaki GPS bilgisini okuyup her anıyı gerçek noktasına yerleştirir.',
             style: GoogleFonts.inter(
               height: 1.45,
               color: const Color(0xFF64748B),
@@ -378,6 +465,8 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
             )
           else ...[
             _buildPickedPreview(),
+            const SizedBox(height: 12),
+            _buildLocationDetectionSummary(),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -406,13 +495,26 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: widget.accentColor,
                 ),
-                onPressed: () {
-                  _videoController?.pause();
-                  setState(() => _step = 1);
-                },
-                icon: const Icon(Icons.check_rounded),
+                onPressed: _analyzingLocations
+                    ? null
+                    : () {
+                        _videoController?.pause();
+                        setState(() => _step = 1);
+                      },
+                icon: _analyzingLocations
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.check_rounded),
                 label: Text(
-                  _pickedMedia.length == 1
+                  _analyzingLocations
+                      ? 'Konumlar okunuyor • $_analyzedLocationCount/${_pickedMedia.length}'
+                      : _pickedMedia.length == 1
                       ? 'Bu medyayı kullan'
                       : '${_pickedMedia.length} medyayı birlikte kullan',
                 ),
@@ -430,6 +532,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
         items: _pickedMedia,
         photoCount: _photoCount,
         videoCount: _videoCount,
+        automaticLocationCount: _automaticLocationCount,
         onRemove: _removePickedMedia,
       );
     }
@@ -479,6 +582,195 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
     );
   }
 
+  Widget _buildLocationDetectionSummary() {
+    final isAnalyzing = _analyzingLocations;
+    final hasAutomaticLocations = _automaticLocationCount > 0;
+    final color = isAnalyzing
+        ? const Color(0xFF365E9D)
+        : hasAutomaticLocations
+        ? const Color(0xFF276858)
+        : const Color(0xFF9A5B32);
+    final background = isAnalyzing
+        ? const Color(0xFFEAF0FA)
+        : hasAutomaticLocations
+        ? const Color(0xFFE7F4EE)
+        : const Color(0xFFFFF2E8);
+    final icon = isAnalyzing
+        ? Icons.manage_search_rounded
+        : hasAutomaticLocations
+        ? Icons.my_location_rounded
+        : Icons.location_off_rounded;
+    final title = isAnalyzing
+        ? 'Fotoğrafların konumu okunuyor'
+        : hasAutomaticLocations
+        ? '$_automaticLocationCount medyanın GPS noktası bulundu'
+        : 'Bu medyalarda kayıtlı GPS bilgisi yok';
+    final detail = isAnalyzing
+        ? '$_analyzedLocationCount/${_pickedMedia.length} medya incelendi'
+        : _missingLocationCount > 0
+        ? '$_missingLocationCount medya için sonraki adımda ortak adres seçebilirsin.'
+        : 'İl, ilçe ve harita noktaları otomatik hazırlandı.';
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white, size: 21),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: GoogleFonts.inter(
+                    fontSize: 11,
+                    height: 1.35,
+                    color: const Color(0xFF596967),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAutomaticLocationsCard() {
+    final locatedItems = _pickedMedia
+        .where((item) => item.automaticLocation != null)
+        .toList(growable: false);
+    final visibleItems = locatedItems.take(4).toList(growable: false);
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE7F4EE),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFBBDCCD)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.gps_fixed_rounded, color: Color(0xFF276858)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Otomatik bulunan konumlar',
+                  style: GoogleFonts.outfit(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF183D3D),
+                  ),
+                ),
+              ),
+              Text(
+                '${locatedItems.length}/${_pickedMedia.length}',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w900,
+                  color: const Color(0xFF276858),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ...visibleItems.asMap().entries.map((entry) {
+            final location = entry.value.automaticLocation!;
+            return Padding(
+              padding: EdgeInsets.only(top: entry.key == 0 ? 0 : 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '${_pickedMedia.indexOf(entry.value) + 1}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF276858),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          location.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF244B44),
+                          ),
+                        ),
+                        Text(
+                          '${location.latitude.toStringAsFixed(5)}, '
+                          '${location.longitude.toStringAsFixed(5)}',
+                          style: GoogleFonts.inter(
+                            fontSize: 9,
+                            color: const Color(0xFF647A73),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    location.addressResolved
+                        ? Icons.check_circle_rounded
+                        : Icons.gps_fixed_rounded,
+                    size: 18,
+                    color: const Color(0xFF2E7D6A),
+                  ),
+                ],
+              ),
+            );
+          }),
+          if (locatedItems.length > visibleItems.length) ...[
+            const SizedBox(height: 9),
+            Text(
+              '+ ${locatedItems.length - visibleItems.length} otomatik konum daha',
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF276858),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildLocationStep() {
     final province = _selectedProvince;
     return Form(
@@ -507,9 +799,10 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      _pickedMedia.length == 1
-                          ? 'Medya hazır • şimdi haritadaki yerini seç'
-                          : '${_pickedMedia.length} medya hazır • tek konuma birlikte eklenecek',
+                      _requiresManualLocation
+                          ? '$_automaticLocationCount GPS noktası hazır • '
+                                '$_missingLocationCount medya için adres seç'
+                          : 'Tüm medyaların gerçek harita noktası hazır',
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -520,113 +813,132 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            Text(
-              'Ülke',
-              style: GoogleFonts.inter(
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF334155),
-              ),
-            ),
-            const SizedBox(height: 7),
-            InkWell(
-              onTap: _chooseCountry,
-              borderRadius: BorderRadius.circular(16),
-              child: Ink(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 15,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFDDE3EA)),
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      _selectedCountry.flag,
-                      style: const TextStyle(fontSize: 24),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        _selectedCountry.name,
-                        style: GoogleFonts.inter(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const Icon(Icons.search_rounded),
-                  ],
+            if (_automaticLocationCount > 0) ...[
+              _buildAutomaticLocationsCard(),
+              const SizedBox(height: 16),
+            ],
+            if (_requiresManualLocation) ...[
+              Text(
+                'Otomatik adresi tamamlanamayan $_missingLocationCount medya için ortak konum',
+                style: GoogleFonts.outfit(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF183D3D),
                 ),
               ),
-            ),
-            if (_countryCode == 'TR') ...[
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int>(
-                initialValue: _provincePlate,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'İl *',
-                  prefixIcon: Icon(Icons.location_city_rounded),
-                ),
-                items: turkeyProvinces
-                    .map(
-                      (item) => DropdownMenuItem(
-                        value: item.plateCode,
-                        child: Text('${item.plateCode} • ${item.name}'),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  setState(() {
-                    _provincePlate = value;
-                    _district = null;
-                  });
-                },
-                validator: (value) => value == null ? 'İl seçmelisin' : null,
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: province?.districts.contains(_district) == true
-                    ? _district
-                    : null,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'İlçe *',
-                  prefixIcon: Icon(Icons.place_rounded),
-                ),
-                items: (province?.districts ?? const <String>[])
-                    .map(
-                      (district) => DropdownMenuItem(
-                        value: district,
-                        child: Text(district),
-                      ),
-                    )
-                    .toList(),
-                onChanged: province == null
-                    ? null
-                    : (value) => setState(() => _district = value),
-                validator: (value) => value == null ? 'İlçe seçmelisin' : null,
-              ),
-            ] else ...[
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(13),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F3F0),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.check_circle_rounded, color: Color(0xFF2E7D6A)),
-                    SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        'Türkiye dışındaki ülkelerde il ve ilçe zorunlu değildir.',
-                      ),
-                    ),
-                  ],
+              Text(
+                'Ülke',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF334155),
                 ),
               ),
+              const SizedBox(height: 7),
+              InkWell(
+                onTap: _chooseCountry,
+                borderRadius: BorderRadius.circular(16),
+                child: Ink(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFDDE3EA)),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        _selectedCountry.flag,
+                        style: const TextStyle(fontSize: 24),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _selectedCountry.name,
+                          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const Icon(Icons.search_rounded),
+                    ],
+                  ),
+                ),
+              ),
+              if (_countryCode == 'TR') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: _provincePlate,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'İl *',
+                    prefixIcon: Icon(Icons.location_city_rounded),
+                  ),
+                  items: turkeyProvinces
+                      .map(
+                        (item) => DropdownMenuItem(
+                          value: item.plateCode,
+                          child: Text('${item.plateCode} • ${item.name}'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    setState(() {
+                      _provincePlate = value;
+                      _district = null;
+                    });
+                  },
+                  validator: (value) => value == null ? 'İl seçmelisin' : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: province?.districts.contains(_district) == true
+                      ? _district
+                      : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'İlçe *',
+                    prefixIcon: Icon(Icons.place_rounded),
+                  ),
+                  items: (province?.districts ?? const <String>[])
+                      .map(
+                        (district) => DropdownMenuItem(
+                          value: district,
+                          child: Text(district),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: province == null
+                      ? null
+                      : (value) => setState(() => _district = value),
+                  validator: (value) =>
+                      value == null ? 'İlçe seçmelisin' : null,
+                ),
+              ] else ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE8F3F0),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF2E7D6A),
+                      ),
+                      SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'Türkiye dışındaki ülkelerde il ve ilçe zorunlu değildir.',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
             const SizedBox(height: 16),
             TextFormField(
@@ -721,20 +1033,41 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
 class _PickedMedia {
   final XFile file;
   final TravelMediaType type;
+  final AutomaticMediaLocation? automaticLocation;
+  final bool locationChecked;
 
-  const _PickedMedia({required this.file, required this.type});
+  const _PickedMedia({
+    required this.file,
+    required this.type,
+    this.automaticLocation,
+    this.locationChecked = false,
+  });
+
+  _PickedMedia copyWith({
+    AutomaticMediaLocation? automaticLocation,
+    bool? locationChecked,
+  }) {
+    return _PickedMedia(
+      file: file,
+      type: type,
+      automaticLocation: automaticLocation,
+      locationChecked: locationChecked ?? this.locationChecked,
+    );
+  }
 }
 
 class _BulkMediaPreview extends StatelessWidget {
   final List<_PickedMedia> items;
   final int photoCount;
   final int videoCount;
+  final int automaticLocationCount;
   final ValueChanged<int> onRemove;
 
   const _BulkMediaPreview({
     required this.items,
     required this.photoCount,
     required this.videoCount,
+    required this.automaticLocationCount,
     required this.onRemove,
   });
 
@@ -782,7 +1115,8 @@ class _BulkMediaPreview extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '$photoCount fotoğraf • $videoCount video',
+                        '$photoCount fotoğraf • $videoCount video • '
+                        '$automaticLocationCount GPS',
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -938,6 +1272,38 @@ class _PickedMediaTileState extends State<_PickedMediaTile> {
                   ),
                 ],
               ),
+            ),
+          ),
+          Positioned(
+            right: 5,
+            bottom: 5,
+            child: Container(
+              width: 27,
+              height: 27,
+              decoration: BoxDecoration(
+                color: widget.item.locationChecked
+                    ? widget.item.automaticLocation == null
+                          ? const Color(0xFF9A5B32)
+                          : const Color(0xFF276858)
+                    : const Color(0xFF365E9D),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: widget.item.locationChecked
+                  ? Icon(
+                      widget.item.automaticLocation == null
+                          ? Icons.location_off_rounded
+                          : Icons.my_location_rounded,
+                      size: 14,
+                      color: Colors.white,
+                    )
+                  : const Padding(
+                      padding: EdgeInsets.all(7),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
           ),
           Positioned(

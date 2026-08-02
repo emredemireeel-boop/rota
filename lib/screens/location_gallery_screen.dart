@@ -8,12 +8,14 @@ import '../widgets/memory_media.dart';
 
 class LocationGalleryScreen extends StatefulWidget {
   final String? locationKey;
+  final Set<String>? memoryIds;
   final String? title;
   final MemoryScope? scope;
 
   const LocationGalleryScreen({
     super.key,
     this.locationKey,
+    this.memoryIds,
     this.title,
     this.scope,
   });
@@ -26,7 +28,11 @@ class _LocationGalleryScreenState extends State<LocationGalleryScreen> {
   bool _downloading = false;
 
   List<TravelMemory> _memories(MemoryStore store) {
-    final memories = widget.locationKey == null
+    final memories = widget.memoryIds != null
+        ? store.memories
+              .where((memory) => widget.memoryIds!.contains(memory.id))
+              .toList()
+        : widget.locationKey == null
         ? store.memories
         : store.forLocation(widget.locationKey!);
     if (widget.scope == null) return memories;
