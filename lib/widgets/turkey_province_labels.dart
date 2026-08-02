@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../data/turkey_data.dart';
 
@@ -33,7 +34,7 @@ class TurkeyProvinceLabels extends StatelessWidget {
 
   // Telefon ekranında 81 etiketi aynı anda gösterilirse özellikle Marmara ve
   // İç Anadolu'da kaçınılmaz olarak üst üste gelir. İlk görünümde yön bulmaya
-  // yetecek merkezler gösterilir; kazınan iller her zaman görünür kalır.
+  // yetecek merkezler gösterilir, diğer adlar yakınlaştırıldıkça açılır.
   static const Set<int> _anchorPlates = {
     1, // Adana
     6, // Ankara
@@ -41,7 +42,6 @@ class TurkeyProvinceLabels extends StatelessWidget {
     16, // Bursa
     21, // Diyarbakır
     25, // Erzurum
-    27, // Gaziantep
     34, // İstanbul
     35, // İzmir
     38, // Kayseri
@@ -78,13 +78,15 @@ class TurkeyProvinceLabels extends StatelessWidget {
           // Etiketler haritayla birlikte konum değiştirir ancak ekranda gereksiz
           // büyümez. Böylece yakınlaştırıldığında iller birbirinden uzaklaşırken
           // adlar aynı okunabilir boyutta kalır.
-          final scale = baseScale / mapScale.clamp(1.0, 3.2).toDouble();
+          final scale = baseScale / mapScale.clamp(1.0, 8.0).toDouble();
+          final showHighlightedLabels = mapScale >= 1.65;
 
           final visibleProvinces = turkeyProvinces.where(
             (province) =>
                 showAll ||
-                highlightedPlates.contains(province.plateCode) ||
                 selectedPlate == province.plateCode ||
+                (showHighlightedLabels &&
+                    highlightedPlates.contains(province.plateCode)) ||
                 _anchorPlates.contains(province.plateCode),
           );
 
@@ -101,8 +103,9 @@ class TurkeyProvinceLabels extends StatelessWidget {
               );
               final selected = selectedPlate == province.plateCode;
               final text = _shortNames[province.plateCode] ?? province.name;
-              final labelWidth = (text.length > 8 ? 32.0 : 26.0) * scale;
-              final labelHeight = 10.5 * scale;
+              final labelWidth =
+                  (text.length * 5.4 + 9).clamp(29.0, 62.0).toDouble() * scale;
+              final labelHeight = 14 * scale;
               final tweak = _positionTweaks[province.plateCode] ?? Offset.zero;
 
               // Kenardaki illerin etiketlerini haritanın dışına taşırmamak için
@@ -122,31 +125,48 @@ class TurkeyProvinceLabels extends StatelessWidget {
                 top: top,
                 width: labelWidth,
                 height: labelHeight,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 1.5 * scale),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: highlighted
-                            ? Colors.white
-                            : selected
-                            ? const Color(0xFF5A3D08)
-                            : const Color(0xFF334642),
-                        fontSize: 7.1 * scale,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.18,
-                        shadows: [
-                          Shadow(
-                            color: highlighted
-                                ? Colors.black.withValues(alpha: 0.35)
-                                : Colors.white.withValues(alpha: 0.95),
-                            blurRadius: highlighted ? 1.8 : 2.4,
-                          ),
-                        ],
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? const Color(0xFFF7D98A).withValues(alpha: 0.94)
+                        : highlighted
+                        ? const Color(0xFF287B56).withValues(alpha: 0.92)
+                        : Colors.white.withValues(alpha: showAll ? 0.76 : 0.9),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFFB97A19)
+                          : highlighted
+                          ? const Color(0xFF1F6847)
+                          : const Color(0xFFB9CBC5).withValues(alpha: 0.72),
+                      width: 0.55 * scale,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF173D36).withValues(alpha: 0.1),
+                        blurRadius: 2.4 * scale,
+                        offset: Offset(0, 0.8 * scale),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 2.5 * scale),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        style: GoogleFonts.inter(
+                          color: highlighted
+                              ? Colors.white
+                              : selected
+                              ? const Color(0xFF563A09)
+                              : const Color(0xFF203E39),
+                          fontSize: 8.7 * scale,
+                          height: 1,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.12,
+                        ),
                       ),
                     ),
                   ),

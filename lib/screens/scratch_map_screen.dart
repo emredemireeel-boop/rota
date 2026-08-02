@@ -839,7 +839,7 @@ class _ScratchMapCardState extends State<_ScratchMapCard> {
                                       selectedPlate:
                                           widget.selectedProvincePlate,
                                       mapScale: _scale,
-                                      showAll: true,
+                                      showAll: _scale >= 2.15,
                                     ),
                                   ),
                               ],

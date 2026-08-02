@@ -89,4 +89,82 @@ void main() {
     expect(find.byKey(const ValueKey('province-label-58')), findsOneWidget);
     expect(find.text('Sivas'), findsOneWidget);
   });
+
+  testWidgets('gezilen il adları yalnızca yeterince yakınlaşınca açılır', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          width: 390,
+          height: 310,
+          child: TurkeyProvinceLabels(showAll: false, highlightedPlates: {58}),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('province-label-58')), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SizedBox(
+          width: 390,
+          height: 310,
+          child: TurkeyProvinceLabels(
+            showAll: false,
+            highlightedPlates: {58},
+            mapScale: 1.7,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('province-label-58')), findsOneWidget);
+  });
+
+  testWidgets('uzak görünümde ana şehir etiketleri çakışmaz', (tester) async {
+    const anchorPlates = <int>[
+      1,
+      6,
+      7,
+      16,
+      21,
+      25,
+      34,
+      35,
+      38,
+      42,
+      55,
+      61,
+      65,
+    ];
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 390,
+            height: 310,
+            child: TurkeyProvinceLabels(showAll: false),
+          ),
+        ),
+      ),
+    );
+
+    final rects = <int, Rect>{
+      for (final plate in anchorPlates)
+        plate: tester.getRect(find.byKey(ValueKey('province-label-$plate'))),
+    };
+    for (var i = 0; i < anchorPlates.length; i++) {
+      for (var j = i + 1; j < anchorPlates.length; j++) {
+        final first = anchorPlates[i];
+        final second = anchorPlates[j];
+        expect(
+          rects[first]!.overlaps(rects[second]!),
+          isFalse,
+          reason: '$first ve $second plaka etiketleri üst üste biniyor.',
+        );
+      }
+    }
+  });
 }

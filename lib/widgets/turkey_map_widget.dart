@@ -415,7 +415,7 @@ class _InteractiveTurkeyMapState extends State<InteractiveTurkeyMap>
                               _selectedProvince!.plateCode,
                           },
                           selectedPlate: _selectedProvince?.plateCode,
-                          showAll: true,
+                          showAll: false,
                         ),
                       ),
                     ],

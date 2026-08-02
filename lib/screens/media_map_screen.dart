@@ -21,8 +21,19 @@ enum MemoryMapMode { turkey, world }
 
 class MediaMapScreen extends StatefulWidget {
   final MemoryMapMode initialMode;
+  final bool showBannerAd;
+  final bool showMapTiles;
+  final MapController? mapController;
+  final List<TravelMemory>? memoriesOverride;
 
-  const MediaMapScreen({super.key, this.initialMode = MemoryMapMode.turkey});
+  const MediaMapScreen({
+    super.key,
+    this.initialMode = MemoryMapMode.turkey,
+    this.showBannerAd = true,
+    this.showMapTiles = true,
+    this.mapController,
+    this.memoriesOverride,
+  });
 
   @override
   State<MediaMapScreen> createState() => _MediaMapScreenState();
@@ -163,11 +174,13 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: const RotaBannerAd(),
+      bottomNavigationBar: widget.showBannerAd ? const RotaBannerAd() : null,
       body: AnimatedBuilder(
         animation: MemoryStore.instance,
         builder: (context, _) {
-          final memories = _visibleMemories(MemoryStore.instance.memories);
+          final memories = _visibleMemories(
+            widget.memoriesOverride ?? MemoryStore.instance.memories,
+          );
           final places = _places(memories);
           final mapKey = [
             _mode.name,
@@ -178,6 +191,7 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
             children: [
               FlutterMap(
                 key: ValueKey(mapKey),
+                mapController: widget.mapController,
                 options: MapOptions(
                   initialCenter: _initialCenter(places),
                   initialZoom: _initialZoom(places),
@@ -185,19 +199,30 @@ class _MediaMapScreenState extends State<MediaMapScreen> {
                   maxZoom: 18,
                 ),
                 children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.pudinglabs.rotaturkiye',
-                  ),
+                  if (widget.showMapTiles)
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.pudinglabs.rotaturkiye',
+                    )
+                  else
+                    const ColoredBox(color: RotaColors.sea),
                   MarkerLayer(
                     markers: places
                         .map(
                           (place) => Marker(
+                            key: ValueKey(
+                              'media-map-marker-${place.memories.first.id}',
+                            ),
                             point: place.point,
                             width: 64,
-                            height: 70,
-                            alignment: Alignment.bottomCenter,
+                            // flutter_map'te topCenter, marker gövdesini
+                            // koordinatın üstüne yerleştirir. Böylece üçgen ucun
+                            // en alt pikseli her zoom seviyesinde tam GPS
+                            // noktasında kalır.
+                            height: 62,
+                            alignment: Alignment.topCenter,
+                            rotate: true,
                             child: _MapMemoryMarker(
                               place: place,
                               onTap: () {
