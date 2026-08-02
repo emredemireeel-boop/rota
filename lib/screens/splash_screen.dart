@@ -4,12 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../data/passport_data.dart';
+import '../models/travel_achievement.dart';
 import '../services/memory_store.dart';
 import '../services/scratch_map_store.dart';
 import '../theme/rota_theme.dart';
 import '../widgets/rota_banner_ad.dart';
 import 'media_map_screen.dart';
 import 'memories_screen.dart';
+import 'achievements_screen.dart';
+import 'nearby_explore_screen.dart';
+import 'passport_visa_assistant_screen.dart';
 import 'scratch_map_screen.dart';
 import 'turkey_screen.dart';
 import 'world_explorer_screen.dart';
@@ -151,6 +155,14 @@ class _SplashScreenState extends State<SplashScreen>
             final memories = MemoryStore.instance.memories;
             final provinces = _provincePlates;
             final countries = _countryCodes;
+            final stats = TravelStats.fromTravelData(
+              memories: memories,
+              provincePlates: provinces,
+              countryCodes: countries,
+            );
+            final unlockedBadges = AchievementCatalog.all
+                .where((achievement) => achievement.isUnlocked(stats))
+                .length;
             final route =
                 _dailyRoutes[DateTime.now().day % _dailyRoutes.length];
             return FadeTransition(
@@ -165,6 +177,17 @@ class _SplashScreenState extends State<SplashScreen>
                     countryCount: countries.length,
                     memoryCount: memories.length,
                     onTap: () => _goTo(const MediaMapScreen()),
+                  ),
+                  const SizedBox(height: 16),
+                  _JourneyPulse(
+                    stats: stats,
+                    unlockedBadges: unlockedBadges,
+                    onTap: () => _goTo(const AchievementsScreen()),
+                  ),
+                  const SizedBox(height: 22),
+                  _SmartJourneyHub(
+                    onNearby: () => _goTo(const NearbyExploreScreen()),
+                    onVisa: () => _goTo(const PassportVisaAssistantScreen()),
                   ),
                   const SizedBox(height: 24),
                   const _SectionTitle(
@@ -231,10 +254,8 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                   const SizedBox(height: 24),
                   _Achievements(
-                    provinceCount: provinces.length,
-                    countryCount: countries.length,
-                    memoryCount: memories.length,
-                    favoriteCount: MemoryStore.instance.favoriteCount,
+                    stats: stats,
+                    onTap: () => _goTo(const AchievementsScreen()),
                   ),
                 ],
               ),
@@ -533,6 +554,233 @@ class _HeroDivider extends StatelessWidget {
     height: 17,
     margin: const EdgeInsets.symmetric(horizontal: 10),
     color: Colors.white.withValues(alpha: 0.25),
+  );
+}
+
+class _JourneyPulse extends StatelessWidget {
+  final TravelStats stats;
+  final int unlockedBadges;
+  final VoidCallback onTap;
+
+  const _JourneyPulse({
+    required this.stats,
+    required this.unlockedBadges,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final level = unlockedBadges ~/ 5 + 1;
+    final levelProgress = (unlockedBadges % 5) / 5;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: RotaColors.paper,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: RotaColors.mist),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 47,
+                height: 47,
+                decoration: BoxDecoration(
+                  color: RotaColors.gold.withValues(alpha: .18),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    '$level',
+                    style: GoogleFonts.outfit(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      color: RotaColors.ink,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Gezgin seviyesi $level',
+                          style: GoogleFonts.outfit(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: RotaColors.ink,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '$unlockedBadges/100',
+                          style: GoogleFonts.inter(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                            color: RotaColors.forest,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: levelProgress,
+                        minHeight: 6,
+                        backgroundColor: RotaColors.mist,
+                        valueColor: const AlwaysStoppedAnimation(
+                          RotaColors.gold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${stats.provinceCount} il • ${stats.countryCount} ülke • ${stats.memoryCount} anı',
+                      style: GoogleFonts.inter(
+                        fontSize: 9,
+                        color: RotaColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 7),
+              const Icon(Icons.chevron_right_rounded, color: RotaColors.ink),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmartJourneyHub extends StatelessWidget {
+  final VoidCallback onNearby;
+  final VoidCallback onVisa;
+
+  const _SmartJourneyHub({required this.onNearby, required this.onVisa});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle(
+          eyebrow: 'ROTA MERKEZİ',
+          title: 'Yolculuğunu akıllı planla',
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _SmartAction(
+                title: 'Yakınımda\nKeşfet',
+                subtitle: 'GPS ile rota bul',
+                icon: Icons.near_me_rounded,
+                colors: const [Color(0xFF225A50), Color(0xFF3E8260)],
+                onTap: onNearby,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: _SmartAction(
+                title: 'Pasaport ve\nVize Asistanı',
+                subtitle: 'Hazırlığını tamamla',
+                icon: Icons.assistant_navigation,
+                colors: const [Color(0xFF1A3344), Color(0xFF315A70)],
+                onTap: onVisa,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SmartAction extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _SmartAction({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(23),
+      child: Ink(
+        height: 142,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: colors,
+          ),
+          borderRadius: BorderRadius.circular(23),
+          boxShadow: RotaShadows.soft(colors.first),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 22, color: RotaColors.gold),
+                ),
+                const Spacer(),
+                const Icon(
+                  Icons.arrow_outward_rounded,
+                  size: 19,
+                  color: Colors.white70,
+                ),
+              ],
+            ),
+            const Spacer(),
+            Text(
+              title,
+              style: GoogleFonts.outfit(
+                fontSize: 17,
+                height: 1.05,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              subtitle,
+              maxLines: 1,
+              style: GoogleFonts.inter(fontSize: 9, color: Colors.white60),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -1093,73 +1341,149 @@ class _MediaFeature extends StatelessWidget {
 }
 
 class _Achievements extends StatelessWidget {
-  final int provinceCount;
-  final int countryCount;
-  final int memoryCount;
-  final int favoriteCount;
+  final TravelStats stats;
+  final VoidCallback onTap;
 
-  const _Achievements({
-    required this.provinceCount,
-    required this.countryCount,
-    required this.memoryCount,
-    required this.favoriteCount,
-  });
+  const _Achievements({required this.stats, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final badges = [
-      ('İlk Rota', Icons.flag_rounded, provinceCount + countryCount > 0),
-      ('Şehir Avcısı', Icons.location_city_rounded, provinceCount >= 10),
-      ('Dünya Gezgini', Icons.flight_rounded, countryCount >= 5),
-      ('Anı Ustası', Icons.collections_rounded, memoryCount >= 10),
-      ('Kalpten', Icons.favorite_rounded, favoriteCount >= 5),
-    ];
+    final unlocked = AchievementCatalog.all
+        .where((achievement) => achievement.isUnlocked(stats))
+        .length;
+    final preview = AchievementCatalog.all.toList()
+      ..sort((a, b) {
+        final unlockedOrder = (b.isUnlocked(stats) ? 1 : 0).compareTo(
+          a.isUnlocked(stats) ? 1 : 0,
+        );
+        if (unlockedOrder != 0) return unlockedOrder;
+        return b.progress(stats).compareTo(a.progress(stats));
+      });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle(
-          eyebrow: 'ROTA ROZETLERİ',
-          title: 'Yolculuğun başarıları',
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const Expanded(
+              child: _SectionTitle(
+                eyebrow: 'ROTA ROZETLERİ',
+                title: '100 yolculuk başarısı',
+              ),
+            ),
+            TextButton(onPressed: onTap, child: const Text('Tümünü gör')),
+          ],
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 91,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: badges.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              final badge = badges[index];
-              return Container(
-                width: 92,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: badge.$3 ? RotaColors.ink : RotaColors.paper,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: RotaColors.mist),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      badge.$2,
-                      color: badge.$3 ? RotaColors.gold : Colors.black26,
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      badge.$1,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        color: badge.$3 ? Colors.white : RotaColors.textMuted,
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(24),
+            child: Ink(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                color: RotaColors.ink,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: RotaShadows.soft(),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 47,
+                        height: 47,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: RotaColors.gold.withValues(alpha: .16),
+                        ),
+                        child: const Icon(
+                          Icons.workspace_premium_rounded,
+                          color: RotaColors.gold,
+                        ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$unlocked rozet açıldı',
+                              style: GoogleFonts.outfit(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${100 - unlocked} yeni başarı seni bekliyor',
+                              style: GoogleFonts.inter(
+                                fontSize: 10,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '$unlocked%',
+                        style: GoogleFonts.outfit(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: RotaColors.gold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: LinearProgressIndicator(
+                      value: unlocked / 100,
+                      minHeight: 7,
+                      backgroundColor: Colors.white12,
+                      valueColor: const AlwaysStoppedAnimation(RotaColors.gold),
                     ),
-                  ],
-                ),
-              );
-            },
+                  ),
+                  const SizedBox(height: 15),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: preview.take(5).map((achievement) {
+                      final isUnlocked = achievement.isUnlocked(stats);
+                      return Tooltip(
+                        message: achievement.title,
+                        child: Container(
+                          width: 45,
+                          height: 45,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isUnlocked
+                                ? RotaColors.gold.withValues(alpha: .18)
+                                : Colors.white.withValues(alpha: .06),
+                            border: Border.all(
+                              color: isUnlocked
+                                  ? RotaColors.gold
+                                  : Colors.white12,
+                            ),
+                          ),
+                          child: Icon(
+                            isUnlocked
+                                ? Icons.emoji_events_rounded
+                                : Icons.lock_outline_rounded,
+                            size: 20,
+                            color: isUnlocked
+                                ? RotaColors.gold
+                                : Colors.white30,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -1202,6 +1526,13 @@ class _HomeNavigation extends StatelessWidget {
                   icon: Icons.favorite_border_rounded,
                   label: 'Anılar',
                   onTap: () => onOpen(const MemoriesScreen()),
+                ),
+              ),
+              Expanded(
+                child: _NavItem(
+                  icon: Icons.workspace_premium_outlined,
+                  label: 'Rozetler',
+                  onTap: () => onOpen(const AchievementsScreen()),
                 ),
               ),
             ],

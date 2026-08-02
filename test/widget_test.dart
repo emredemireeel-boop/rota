@@ -14,6 +14,17 @@ void main() {
   testWidgets('App starts', (WidgetTester tester) async {
     await tester.pumpWidget(const RotaApp());
     expect(find.text('Rota Dünya'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Yolculuğunu akıllı planla'),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Yolculuğunu akıllı planla'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Rotanı nerede büyüteceksin?'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Rotanı nerede büyüteceksin?'), findsOneWidget);
     expect(find.text('Türkiye'), findsOneWidget);
     expect(find.text('Dünya'), findsOneWidget);
