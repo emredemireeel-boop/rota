@@ -18,6 +18,11 @@ void main() {
   ) async {
     await tester.pumpWidget(const RotaAppForTest(home: MediaComposerScreen()));
 
+    expect(find.text('Toplu medya seç'), findsOneWidget);
+    expect(
+      find.text('Fotoğraf + video • Tek seferde 50 dosya'),
+      findsOneWidget,
+    );
     expect(find.text('Fotoğraf çek'), findsOneWidget);
     expect(find.text('Fotoğraf seç'), findsOneWidget);
     expect(find.text('Video çek'), findsOneWidget);

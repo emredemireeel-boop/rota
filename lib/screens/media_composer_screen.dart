@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../data/passport_data.dart';
 import '../data/turkey_data.dart';
@@ -33,16 +35,24 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   final _noteController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
-  XFile? _pickedMedia;
-  TravelMediaType _mediaType = TravelMediaType.image;
+  List<_PickedMedia> _pickedMedia = [];
   VideoPlayerController? _videoController;
   int _step = 0;
   bool _saving = false;
+  int _savedMediaCount = 0;
   String _countryCode = 'TR';
   int? _provincePlate;
   String? _district;
   String _mood = 'Mutlu';
   DateTime _date = DateTime.now();
+
+  TravelMediaType get _primaryMediaType =>
+      _pickedMedia.isEmpty ? TravelMediaType.image : _pickedMedia.first.type;
+
+  int get _photoCount =>
+      _pickedMedia.where((item) => item.type == TravelMediaType.image).length;
+
+  int get _videoCount => _pickedMedia.length - _photoCount;
 
   static const _moods = <(String, String)>[
     ('Mutlu', '😊'),
@@ -124,25 +134,75 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
         );
       }
       if (file == null || !mounted) return;
-
-      await _videoController?.dispose();
-      _videoController = null;
-      if (type == TravelMediaType.video) {
-        final controller = VideoPlayerController.file(File(file.path));
-        await controller.initialize();
-        _videoController = controller;
-      }
-
-      setState(() {
-        _pickedMedia = file;
-        _mediaType = type;
-      });
+      await _setPickedMedia([_PickedMedia(file: file, type: type)]);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Medya açılamadı. Lütfen tekrar dene.')),
       );
     }
+  }
+
+  Future<void> _pickMultipleMedia({bool append = false}) async {
+    try {
+      final files = await _picker.pickMultipleMedia(
+        imageQuality: 86,
+        requestFullMetadata: false,
+        limit: 50,
+      );
+      if (files.isEmpty || !mounted) return;
+      final picked = files
+          .map((file) => _PickedMedia(file: file, type: _mediaTypeFor(file)))
+          .toList();
+      final combined = append ? [..._pickedMedia, ...picked] : picked;
+      final unique = <String, _PickedMedia>{};
+      for (final item in combined) {
+        unique[item.file.path] = item;
+      }
+      await _setPickedMedia(unique.values.take(50).toList());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Toplu medya seçimi açılamadı. Lütfen tekrar dene.'),
+        ),
+      );
+    }
+  }
+
+  TravelMediaType _mediaTypeFor(XFile file) {
+    final mimeType = file.mimeType?.toLowerCase();
+    if (mimeType?.startsWith('video/') == true) {
+      return TravelMediaType.video;
+    }
+    final name = file.name.isNotEmpty ? file.name : file.path;
+    final extension = name.contains('.')
+        ? name.split('.').last.toLowerCase()
+        : '';
+    const videoExtensions = {'mp4', 'mov', 'm4v', 'avi', 'mkv', 'webm', '3gp'};
+    return videoExtensions.contains(extension)
+        ? TravelMediaType.video
+        : TravelMediaType.image;
+  }
+
+  Future<void> _setPickedMedia(List<_PickedMedia> items) async {
+    await _videoController?.dispose();
+    _videoController = null;
+    if (items.length == 1 && items.first.type == TravelMediaType.video) {
+      final controller = VideoPlayerController.file(
+        File(items.first.file.path),
+      );
+      await controller.initialize();
+      _videoController = controller;
+    }
+    if (!mounted) return;
+    setState(() => _pickedMedia = items);
+  }
+
+  Future<void> _removePickedMedia(int index) async {
+    if (index < 0 || index >= _pickedMedia.length) return;
+    final remaining = [..._pickedMedia]..removeAt(index);
+    await _setPickedMedia(remaining);
   }
 
   Future<void> _chooseCountry() async {
@@ -174,7 +234,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   }
 
   Future<void> _save() async {
-    if (_pickedMedia == null || _saving) return;
+    if (_pickedMedia.isEmpty || _saving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_countryCode == 'TR' && (_provincePlate == null || _district == null)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -183,8 +243,11 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
       return;
     }
 
-    setState(() => _saving = true);
-    String persistedPath = '';
+    setState(() {
+      _saving = true;
+      _savedMediaCount = 0;
+    });
+    final persistedPaths = <String>[];
     try {
       final country = _selectedCountry;
       final province = _selectedProvince;
@@ -193,47 +256,66 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
         provinceName: province?.name,
         districtName: _district,
       );
-      persistedPath = await MediaStorage.persist(_pickedMedia!, _mediaType);
-
       final now = DateTime.now();
-      final defaultTitle = _mediaType == TravelMediaType.video
-          ? 'Bir rota videosu'
-          : 'Güzel bir an';
-      final memory = TravelMemory(
-        id: '${now.microsecondsSinceEpoch}',
-        scope: _countryCode == 'TR' ? MemoryScope.turkey : MemoryScope.world,
-        title: _titleController.text.trim().isEmpty
-            ? defaultTitle
-            : _titleController.text.trim(),
-        note: _noteController.text.trim(),
-        capturedAt: DateTime(
-          _date.year,
-          _date.month,
-          _date.day,
-          now.hour,
-          now.minute,
-        ),
-        mediaPath: persistedPath,
-        mediaType: _mediaType,
-        mood: _mood,
-        latitude: coordinates.latitude,
-        longitude: coordinates.longitude,
-        provincePlate: province?.plateCode,
-        provinceName: province?.name,
-        districtName: _district,
-        countryCode: _countryCode,
-        countryName: country.name,
-        regionName: _countryCode == 'TR' ? null : 'Genel',
+      final capturedAt = DateTime(
+        _date.year,
+        _date.month,
+        _date.day,
+        now.hour,
+        now.minute,
       );
-      await MemoryStore.instance.add(memory);
+      final memories = <TravelMemory>[];
+      for (var index = 0; index < _pickedMedia.length; index++) {
+        final item = _pickedMedia[index];
+        final persistedPath = await MediaStorage.persist(item.file, item.type);
+        persistedPaths.add(persistedPath);
+        final defaultTitle = item.type == TravelMediaType.video
+            ? 'Bir rota videosu'
+            : 'Güzel bir an';
+        final customTitle = _titleController.text.trim();
+        final title = customTitle.isEmpty
+            ? defaultTitle
+            : _pickedMedia.length == 1
+            ? customTitle
+            : '$customTitle • ${index + 1}';
+        memories.add(
+          TravelMemory(
+            id: '${now.microsecondsSinceEpoch + index}',
+            scope: _countryCode == 'TR'
+                ? MemoryScope.turkey
+                : MemoryScope.world,
+            title: title,
+            note: _noteController.text.trim(),
+            capturedAt: capturedAt.add(Duration(milliseconds: index)),
+            mediaPath: persistedPath,
+            mediaType: item.type,
+            mood: _mood,
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+            provincePlate: province?.plateCode,
+            provinceName: province?.name,
+            districtName: _district,
+            countryCode: _countryCode,
+            countryName: country.name,
+            regionName: _countryCode == 'TR' ? null : 'Genel',
+          ),
+        );
+        if (mounted) setState(() => _savedMediaCount = index + 1);
+      }
+      await MemoryStore.instance.addAll(memories);
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
-      await MediaStorage.remove(persistedPath);
+      await Future.wait(persistedPaths.map(MediaStorage.remove));
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _savedMediaCount = 0;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Medya kaydedilemedi. Lütfen tekrar dene.'),
+          content: Text(
+            'Medya grubu kaydedilemedi. Dosyalar korunuyor; tekrar deneyebilirsin.',
+          ),
         ),
       );
     }
@@ -272,7 +354,7 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Anını seç',
+            'Anılarını birlikte seç',
             style: GoogleFonts.outfit(
               fontSize: 30,
               fontWeight: FontWeight.w800,
@@ -281,17 +363,18 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Yeni bir kare çekebilir veya galerindeki fotoğraf ve videolardan seçebilirsin.',
+            'Galerinden tek seferde 50 fotoğraf ve videoya kadar seçebilir, hepsini aynı konuma ekleyebilirsin.',
             style: GoogleFonts.inter(
               height: 1.45,
               color: const Color(0xFF64748B),
             ),
           ),
           const SizedBox(height: 20),
-          if (_pickedMedia == null)
+          if (_pickedMedia.isEmpty)
             _MediaSourceGrid(
               accentColor: widget.accentColor,
               onSelected: _pickMedia,
+              onMultipleSelected: _pickMultipleMedia,
             )
           else ...[
             _buildPickedPreview(),
@@ -300,30 +383,40 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() => _pickedMedia = null);
-                      _videoController?.pause();
-                    },
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Değiştir'),
+                    onPressed: () => _setPickedMedia([]),
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    label: const Text('Temizle'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  flex: 2,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: widget.accentColor,
-                    ),
-                    onPressed: () {
-                      _videoController?.pause();
-                      setState(() => _step = 1);
-                    },
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Bu medyayı kullan'),
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickMultipleMedia(append: true),
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    label: const Text('Daha ekle'),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: widget.accentColor,
+                ),
+                onPressed: () {
+                  _videoController?.pause();
+                  setState(() => _step = 1);
+                },
+                icon: const Icon(Icons.check_rounded),
+                label: Text(
+                  _pickedMedia.length == 1
+                      ? 'Bu medyayı kullan'
+                      : '${_pickedMedia.length} medyayı birlikte kullan',
+                ),
+              ),
             ),
           ],
         ],
@@ -332,11 +425,20 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   }
 
   Widget _buildPickedPreview() {
-    if (_mediaType == TravelMediaType.image) {
+    if (_pickedMedia.length > 1) {
+      return _BulkMediaPreview(
+        items: _pickedMedia,
+        photoCount: _photoCount,
+        videoCount: _videoCount,
+        onRemove: _removePickedMedia,
+      );
+    }
+    final item = _pickedMedia.first;
+    if (item.type == TravelMediaType.image) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: Image.file(
-          File(_pickedMedia!.path),
+          File(item.file.path),
           width: double.infinity,
           height: 390,
           fit: BoxFit.cover,
@@ -395,7 +497,9 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
               child: Row(
                 children: [
                   Icon(
-                    _mediaType == TravelMediaType.video
+                    _pickedMedia.length > 1
+                        ? Icons.collections_rounded
+                        : _primaryMediaType == TravelMediaType.video
                         ? Icons.videocam_rounded
                         : Icons.photo_camera_rounded,
                     color: const Color(0xFFFFD166),
@@ -403,7 +507,9 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Medya hazır • şimdi haritadaki yerini seç',
+                      _pickedMedia.length == 1
+                          ? 'Medya hazır • şimdi haritadaki yerini seç'
+                          : '${_pickedMedia.length} medya hazır • tek konuma birlikte eklenecek',
                       style: GoogleFonts.inter(
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
@@ -597,7 +703,11 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
                       )
                     : const Icon(Icons.add_location_alt_rounded),
                 label: Text(
-                  _saving ? 'Haritaya ekleniyor...' : 'Haritaya kaydet',
+                  _saving
+                      ? '$_savedMediaCount/${_pickedMedia.length} haritaya ekleniyor...'
+                      : _pickedMedia.length == 1
+                      ? 'Haritaya kaydet'
+                      : '${_pickedMedia.length} medyayı haritaya kaydet',
                 ),
               ),
             ),
@@ -608,51 +718,446 @@ class _MediaComposerScreenState extends State<MediaComposerScreen> {
   }
 }
 
-class _MediaSourceGrid extends StatelessWidget {
-  final Color accentColor;
-  final Future<void> Function(TravelMediaType, ImageSource) onSelected;
+class _PickedMedia {
+  final XFile file;
+  final TravelMediaType type;
 
-  const _MediaSourceGrid({required this.accentColor, required this.onSelected});
+  const _PickedMedia({required this.file, required this.type});
+}
+
+class _BulkMediaPreview extends StatelessWidget {
+  final List<_PickedMedia> items;
+  final int photoCount;
+  final int videoCount;
+  final ValueChanged<int> onRemove;
+
+  const _BulkMediaPreview({
+    required this.items,
+    required this.photoCount,
+    required this.videoCount,
+    required this.onRemove,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 0.96,
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFDCE8E3)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF183D3D).withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF4F0),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.library_add_check_rounded,
+                  color: Color(0xFF276858),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${items.length} medya seçildi',
+                        style: GoogleFonts.outfit(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF183D3D),
+                        ),
+                      ),
+                      Text(
+                        '$photoCount fotoğraf • $videoCount video',
+                        style: GoogleFonts.inter(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF647A73),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'EN FAZLA 50',
+                    style: TextStyle(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.35,
+                      color: Color(0xFF276858),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
+              childAspectRatio: 0.82,
+            ),
+            itemBuilder: (context, index) => _PickedMediaTile(
+              item: items[index],
+              index: index,
+              onRemove: () => onRemove(index),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PickedMediaTile extends StatefulWidget {
+  final _PickedMedia item;
+  final int index;
+  final VoidCallback onRemove;
+
+  const _PickedMediaTile({
+    required this.item,
+    required this.index,
+    required this.onRemove,
+  });
+
+  @override
+  State<_PickedMediaTile> createState() => _PickedMediaTileState();
+}
+
+class _PickedMediaTileState extends State<_PickedMediaTile> {
+  Future<Uint8List?>? _thumbnail;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareThumbnail();
+  }
+
+  @override
+  void didUpdateWidget(covariant _PickedMediaTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.file.path != widget.item.file.path) {
+      _prepareThumbnail();
+    }
+  }
+
+  void _prepareThumbnail() {
+    _thumbnail = widget.item.type == TravelMediaType.video
+        ? VideoThumbnail.thumbnailData(
+            video: widget.item.file.path,
+            imageFormat: ImageFormat.JPEG,
+            maxWidth: 360,
+            quality: 70,
+          )
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: const Color(0xFFE4ECE9),
+            child: widget.item.type == TravelMediaType.image
+                ? Image.file(File(widget.item.file.path), fit: BoxFit.cover)
+                : FutureBuilder<Uint8List?>(
+                    future: _thumbnail,
+                    builder: (context, snapshot) {
+                      final bytes = snapshot.data;
+                      if (bytes != null) {
+                        return Image.memory(bytes, fit: BoxFit.cover);
+                      }
+                      return const Center(
+                        child: Icon(
+                          Icons.videocam_rounded,
+                          size: 34,
+                          color: Color(0xFF54706A),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Positioned(
+            left: 6,
+            bottom: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.62),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    widget.item.type == TravelMediaType.video
+                        ? Icons.play_arrow_rounded
+                        : Icons.photo_rounded,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${widget.index + 1}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 5,
+            top: 5,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.62),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: widget.onRemove,
+                child: const SizedBox(
+                  width: 29,
+                  height: 29,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 17,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MediaSourceGrid extends StatelessWidget {
+  final Color accentColor;
+  final Future<void> Function(TravelMediaType, ImageSource) onSelected;
+  final Future<void> Function({bool append}) onMultipleSelected;
+
+  const _MediaSourceGrid({
+    required this.accentColor,
+    required this.onSelected,
+    required this.onMultipleSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
       children: [
-        _SourceCard(
-          icon: Icons.camera_alt_rounded,
-          title: 'Fotoğraf çek',
-          subtitle: 'Kamerayı aç',
-          color: accentColor,
-          onTap: () => onSelected(TravelMediaType.image, ImageSource.camera),
+        _BulkSourceCard(
+          accentColor: accentColor,
+          onTap: () => onMultipleSelected(),
         ),
-        _SourceCard(
-          icon: Icons.photo_library_rounded,
-          title: 'Fotoğraf seç',
-          subtitle: 'Galeriden ekle',
-          color: const Color(0xFFB56D40),
-          onTap: () => onSelected(TravelMediaType.image, ImageSource.gallery),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(child: Divider(color: Colors.blueGrey.shade100)),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'TEK MEDYA',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                  color: Color(0xFF82908D),
+                ),
+              ),
+            ),
+            Expanded(child: Divider(color: Colors.blueGrey.shade100)),
+          ],
         ),
-        _SourceCard(
-          icon: Icons.videocam_rounded,
-          title: 'Video çek',
-          subtitle: '3 dakikaya kadar',
-          color: const Color(0xFF365E9D),
-          onTap: () => onSelected(TravelMediaType.video, ImageSource.camera),
-        ),
-        _SourceCard(
-          icon: Icons.video_library_rounded,
-          title: 'Video seç',
-          subtitle: 'Galeriden ekle',
-          color: const Color(0xFF7A4D8B),
-          onTap: () => onSelected(TravelMediaType.video, ImageSource.gallery),
+        const SizedBox(height: 14),
+        GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.96,
+          children: [
+            _SourceCard(
+              icon: Icons.camera_alt_rounded,
+              title: 'Fotoğraf çek',
+              subtitle: 'Kamerayı aç',
+              color: accentColor,
+              onTap: () =>
+                  onSelected(TravelMediaType.image, ImageSource.camera),
+            ),
+            _SourceCard(
+              icon: Icons.photo_library_rounded,
+              title: 'Fotoğraf seç',
+              subtitle: 'Galeriden tek ekle',
+              color: const Color(0xFFB56D40),
+              onTap: () =>
+                  onSelected(TravelMediaType.image, ImageSource.gallery),
+            ),
+            _SourceCard(
+              icon: Icons.videocam_rounded,
+              title: 'Video çek',
+              subtitle: '3 dakikaya kadar',
+              color: const Color(0xFF365E9D),
+              onTap: () =>
+                  onSelected(TravelMediaType.video, ImageSource.camera),
+            ),
+            _SourceCard(
+              icon: Icons.video_library_rounded,
+              title: 'Video seç',
+              subtitle: 'Galeriden tek ekle',
+              color: const Color(0xFF7A4D8B),
+              onTap: () =>
+                  onSelected(TravelMediaType.video, ImageSource.gallery),
+            ),
+          ],
         ),
       ],
+    );
+  }
+}
+
+class _BulkSourceCard extends StatelessWidget {
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _BulkSourceCard({required this.accentColor, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(26),
+        child: Ink(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [accentColor, const Color(0xFF276858)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(26),
+            boxShadow: [
+              BoxShadow(
+                color: accentColor.withValues(alpha: 0.22),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.collections_rounded,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(width: 15),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Toplu medya seç',
+                          style: GoogleFonts.outfit(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFD166),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'YENİ',
+                            style: TextStyle(
+                              fontSize: 8,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF4F3A00),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Fotoğraf + video • Tek seferde 50 dosya',
+                      style: GoogleFonts.inter(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.arrow_forward_rounded,
+                color: Colors.white,
+                size: 25,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -53,6 +53,15 @@ class MemoryStore extends ChangeNotifier {
     await _save();
   }
 
+  Future<void> addAll(Iterable<TravelMemory> memories) async {
+    final items = memories.toList();
+    if (items.isEmpty) return;
+    _memories.addAll(items);
+    _sort();
+    notifyListeners();
+    await _save();
+  }
+
   Future<void> delete(String id) async {
     final index = _memories.indexWhere((memory) => memory.id == id);
     if (index == -1) return;
