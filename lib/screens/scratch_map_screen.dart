@@ -26,8 +26,13 @@ final Set<String> _worldCountryCodes = {
 
 class ScratchMapScreen extends StatefulWidget {
   final ScratchMapMode initialMode;
+  final bool showBannerAd;
 
-  const ScratchMapScreen({super.key, this.initialMode = ScratchMapMode.turkey});
+  const ScratchMapScreen({
+    super.key,
+    this.initialMode = ScratchMapMode.turkey,
+    this.showBannerAd = true,
+  });
 
   @override
   State<ScratchMapScreen> createState() => _ScratchMapScreenState();
@@ -39,6 +44,7 @@ class _ScratchMapScreenState extends State<ScratchMapScreen> {
 
   late ScratchMapMode _mode;
   late final Listenable _progressListenable;
+  final ScrollController _scrollController = ScrollController();
   int? _selectedProvincePlate;
   String? _selectedCountryCode;
 
@@ -294,68 +300,77 @@ class _ScratchMapScreenState extends State<ScratchMapScreen> {
   }
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: RotaColors.cream,
-      bottomNavigationBar: const RotaBannerAd(),
+      bottomNavigationBar: widget.showBannerAd ? const RotaBannerAd() : null,
       body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _progressListenable,
-          builder: (context, _) {
-            final provinces = _visitedProvincePlates;
-            final countries = _visitedCountryCodes
-                .where(_worldCountryCodes.contains)
-                .toSet();
-            final currentCount = _mode == ScratchMapMode.turkey
-                ? provinces.length
-                : countries.length;
-            final totalCount = _mode == ScratchMapMode.turkey
-                ? turkeyProvinces.length
-                : _worldCountryCodes.length;
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _JourneyScreenPainter()),
+              ),
+            ),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 820),
+                child: AnimatedBuilder(
+                  animation: _progressListenable,
+                  builder: (context, _) {
+                    final provinces = _visitedProvincePlates;
+                    final countries = _visitedCountryCodes
+                        .where(_worldCountryCodes.contains)
+                        .toSet();
+                    final currentCount = _mode == ScratchMapMode.turkey
+                        ? provinces.length
+                        : countries.length;
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _JourneyHeader(onBack: () => Navigator.pop(context)),
-                const SizedBox(height: 12),
-                _ModeSelector(
-                  mode: _mode,
-                  onChanged: (mode) => setState(() {
-                    _mode = mode;
-                    _selectedProvincePlate = null;
-                    _selectedCountryCode = null;
-                  }),
+                    return ListView(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
+                      children: [
+                        _JourneyHeader(onBack: () => Navigator.pop(context)),
+                        const SizedBox(height: 14),
+                        _ModeSelector(
+                          mode: _mode,
+                          onChanged: (mode) => setState(() {
+                            _mode = mode;
+                            _selectedProvincePlate = null;
+                            _selectedCountryCode = null;
+                          }),
+                        ),
+                        const SizedBox(height: 15),
+                        _PlaceSearchButton(
+                          mode: _mode,
+                          onTap: _openPlaceSearch,
+                        ),
+                        const SizedBox(height: 18),
+                        _ScratchMapCard(
+                          mode: _mode,
+                          turkeyColors: _turkeyColors(provinces),
+                          worldColors: _worldColors(countries),
+                          visitedProvincePlates: provinces,
+                          visitedCountryCodes: countries,
+                          selectedProvincePlate: _selectedProvincePlate,
+                          selectedCountryCode: _selectedCountryCode,
+                          visitedCount: currentCount,
+                          onProvinceTap: _scratchProvince,
+                          onCountryTap: _scratchCountry,
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(height: 12),
-                _PlaceSearchButton(mode: _mode, onTap: _openPlaceSearch),
-                const SizedBox(height: 14),
-                _ScratchMapCard(
-                  mode: _mode,
-                  turkeyColors: _turkeyColors(provinces),
-                  worldColors: _worldColors(countries),
-                  visitedProvincePlates: provinces,
-                  visitedCountryCodes: countries,
-                  selectedProvincePlate: _selectedProvincePlate,
-                  selectedCountryCode: _selectedCountryCode,
-                  visitedCount: currentCount,
-                  onProvinceTap: _scratchProvince,
-                  onCountryTap: _scratchCountry,
-                ),
-                const SizedBox(height: 14),
-                _ProgressHero(
-                  mode: _mode,
-                  currentCount: currentCount,
-                  totalCount: totalCount,
-                ),
-                const SizedBox(height: 14),
-                _VisitedPlaces(
-                  mode: _mode,
-                  provincePlates: provinces,
-                  countryCodes: countries,
-                ),
-              ],
-            );
-          },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -369,162 +384,100 @@ class _JourneyHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 92,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(
-            left: 56,
-            top: 8,
-            child: Icon(
-              Icons.air_rounded,
-              size: 27,
-              color: RotaColors.sage.withValues(alpha: 0.35),
-            ),
-          ),
-          Positioned(
-            right: 48,
-            bottom: 2,
-            child: Icon(
-              Icons.landscape_rounded,
-              size: 54,
-              color: RotaColors.sage.withValues(alpha: 0.22),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton.filledTonal(
-              onPressed: onBack,
-              tooltip: 'Geri',
-              style: IconButton.styleFrom(
-                backgroundColor: RotaColors.paper,
-                foregroundColor: RotaColors.ink,
-              ),
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-          ),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth > 600;
+        return SizedBox(
+          height: wide ? 134 : 116,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              Text(
-                'Gez Kazı',
-                style: GoogleFonts.dmSerifDisplay(
-                  fontSize: 42,
-                  height: 1,
-                  color: RotaColors.ink,
+              Positioned(
+                left: wide ? 92 : 48,
+                top: 5,
+                child: Icon(
+                  Icons.air_rounded,
+                  size: wide ? 45 : 32,
+                  color: const Color(0xFFCAA66A).withValues(alpha: 0.42),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Gezdiğin yerleri yeşile çevir',
-                style: GoogleFonts.inter(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: RotaColors.forest,
+              Positioned(
+                right: wide ? 84 : 42,
+                bottom: 5,
+                child: Icon(
+                  Icons.account_balance_rounded,
+                  size: wide ? 66 : 48,
+                  color: RotaColors.sage.withValues(alpha: 0.24),
                 ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _HeaderActionButton(
+                  tooltip: 'Geri',
+                  icon: Icons.arrow_back_rounded,
+                  onTap: onBack,
+                ),
+              ),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Gez Kazı',
+                    style: GoogleFonts.outfit(
+                      fontSize: wide ? 61 : 45,
+                      height: 0.98,
+                      fontWeight: FontWeight.w800,
+                      color: RotaColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    'Gezdiğin yerleri yeşile çevir',
+                    style: GoogleFonts.inter(
+                      fontSize: wide ? 14 : 11,
+                      fontWeight: FontWeight.w700,
+                      color: RotaColors.forest,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class _ProgressHero extends StatelessWidget {
-  final ScratchMapMode mode;
-  final int currentCount;
-  final int totalCount;
+class _HeaderActionButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
 
-  const _ProgressHero({
-    required this.mode,
-    required this.currentCount,
-    required this.totalCount,
+  const _HeaderActionButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final progress = totalCount == 0 ? 0.0 : currentCount / totalCount;
-    final percent = (progress * 100).round();
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: RotaColors.paper,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: RotaColors.mist),
-        boxShadow: [
-          BoxShadow(
-            color: RotaColors.ink.withValues(alpha: 0.1),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: RotaColors.ink,
+        elevation: 5,
+        shadowColor: RotaColors.ink.withValues(alpha: 0.24),
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(icon, color: Colors.white, size: 24),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: RotaColors.mist,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: RotaColors.forest,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      mode == ScratchMapMode.turkey
-                          ? 'Türkiye Yolculuğum'
-                          : 'Dünya Yolculuğum',
-                      style: GoogleFonts.outfit(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: RotaColors.ink,
-                      ),
-                    ),
-                    Text(
-                      '$currentCount / $totalCount '
-                      '${mode == ScratchMapMode.turkey ? 'il' : 'ülke'} kazındı',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: RotaColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '%$percent',
-                style: GoogleFonts.outfit(
-                  fontSize: 25,
-                  fontWeight: FontWeight.w900,
-                  color: RotaColors.forest,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 9,
-              backgroundColor: RotaColors.mist,
-              valueColor: const AlwaysStoppedAnimation(RotaColors.forest),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -538,35 +491,42 @@ class _ModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 50,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: RotaColors.paper,
-        borderRadius: BorderRadius.circular(17),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 12,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth > 600;
+        return Container(
+          height: wide ? 72 : 62,
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: RotaColors.paper.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: RotaColors.ink.withValues(alpha: 0.1),
+                blurRadius: 22,
+                offset: const Offset(0, 9),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          _ModeButton(
-            label: 'Türkiye',
-            icon: Icons.location_on_rounded,
-            selected: mode == ScratchMapMode.turkey,
-            onTap: () => onChanged(ScratchMapMode.turkey),
+          child: Row(
+            children: [
+              _ModeButton(
+                label: 'Türkiye',
+                icon: Icons.location_on_rounded,
+                selected: mode == ScratchMapMode.turkey,
+                onTap: () => onChanged(ScratchMapMode.turkey),
+              ),
+              _ModeButton(
+                label: 'Dünya',
+                icon: Icons.public_rounded,
+                selected: mode == ScratchMapMode.world,
+                onTap: () => onChanged(ScratchMapMode.world),
+              ),
+            ],
           ),
-          _ModeButton(
-            label: 'Dünya',
-            icon: Icons.public_rounded,
-            selected: mode == ScratchMapMode.world,
-            onTap: () => onChanged(ScratchMapMode.world),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -589,23 +549,24 @@ class _ModeButton extends StatelessWidget {
     return Expanded(
       child: Material(
         color: selected ? RotaColors.ink : Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(999),
         child: InkWell(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(999),
           onTap: onTap,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 icon,
-                size: 18,
+                size: 22,
                 color: selected ? Colors.white : const Color(0xFF697A75),
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 9),
               Text(
                 label,
                 style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                   color: selected ? Colors.white : const Color(0xFF697A75),
                 ),
               ),
@@ -628,34 +589,42 @@ class _PlaceSearchButton extends StatelessWidget {
     final isTurkey = mode == ScratchMapMode.turkey;
     return Material(
       color: RotaColors.paper,
-      borderRadius: BorderRadius.circular(17),
+      elevation: 0,
+      borderRadius: BorderRadius.circular(24),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(24),
         child: Container(
-          height: 54,
-          padding: const EdgeInsets.symmetric(horizontal: 15),
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFFDDE6E1)),
-            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xFFD5E0DC), width: 1.2),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: RotaColors.ink.withValues(alpha: 0.08),
+                blurRadius: 22,
+                offset: const Offset(0, 9),
+              ),
+            ],
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_rounded, color: Color(0xFF153F35)),
-              const SizedBox(width: 11),
+              const Icon(
+                Icons.search_rounded,
+                size: 28,
+                color: Color(0xFF153F35),
+              ),
+              const SizedBox(width: 14),
               Expanded(
                 child: Text(
                   isTurkey ? 'İl adı veya plaka ara' : 'Ülke adı ara',
                   style: GoogleFonts.inter(
+                    fontSize: 15,
                     color: const Color(0xFF71807C),
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 15,
-                color: Color(0xFFA2AEA9),
               ),
             ],
           ),
@@ -780,248 +749,206 @@ class _ScratchMapCardState extends State<_ScratchMapCard> {
         : countryCode != null &&
               widget.visitedCountryCodes.contains(countryCode);
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: RotaColors.paper,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: RotaColors.ink.withValues(alpha: 0.12),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
+    final totalCount = _isTurkey
+        ? turkeyProvinces.length
+        : _worldCountryCodes.length;
+    final progress = totalCount == 0 ? 0.0 : widget.visitedCount / totalCount;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final mapHeight = _isTurkey
+            ? (constraints.maxWidth / 1.22).clamp(285.0, 580.0).toDouble()
+            : (constraints.maxWidth / 1.55).clamp(260.0, 490.0).toDouble();
+        return Container(
+          decoration: BoxDecoration(
+            color: RotaColors.paper.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white, width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: RotaColors.ink.withValues(alpha: 0.13),
+                blurRadius: 30,
+                offset: const Offset(0, 14),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(5, 3, 4, 11),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: RotaColors.ink,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    _isTurkey ? Icons.map_rounded : Icons.public_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
+          child: Column(
+            children: [
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
                 ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: SizedBox(
+                  key: _mapViewportKey,
+                  width: constraints.maxWidth,
+                  height: mapHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Text(
-                        _isTurkey
-                            ? 'Türkiye Keşif Haritası'
-                            : 'Dünya Keşif Haritası',
-                        style: GoogleFonts.outfit(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: RotaColors.ink,
+                      const CustomPaint(painter: _MapBackdropPainter()),
+                      InteractiveViewer(
+                        transformationController: _mapController,
+                        minScale: 1,
+                        maxScale: _isTurkey ? 8 : 6,
+                        boundaryMargin: const EdgeInsets.all(80),
+                        child: SizedBox(
+                          width: constraints.maxWidth,
+                          height: mapHeight,
+                          child: RepaintBoundary(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    _isTurkey ? 4 : 8,
+                                    _isTurkey ? 8 : 18,
+                                    _isTurkey ? 4 : 8,
+                                    _isTurkey ? 8 : 18,
+                                  ),
+                                  child: SimpleMap(
+                                    instructions: _isTurkey
+                                        ? SMapTurkey.instructions
+                                        : SMapWorld.instructions,
+                                    fit: BoxFit.fill,
+                                    defaultColor: const Color(0xFFD8DDD9),
+                                    colors: _isTurkey
+                                        ? widget.turkeyColors
+                                        : widget.worldColors,
+                                    countryBorder: CountryBorder(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.92,
+                                      ),
+                                      width: _isTurkey ? 1.25 : 0.7,
+                                    ),
+                                    callback: _isTurkey
+                                        ? widget.onProvinceTap
+                                        : widget.onCountryTap,
+                                  ),
+                                ),
+                                if (_isTurkey)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      8,
+                                      4,
+                                      8,
+                                    ),
+                                    child: TurkeyProvinceLabels(
+                                      highlightedPlates:
+                                          widget.visitedProvincePlates,
+                                      selectedPlate:
+                                          widget.selectedProvincePlate,
+                                      mapScale: _scale,
+                                      showAll: true,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      Text(
-                        _isTurkey
-                            ? '81 il • Vektör netlik • Canlı keşif'
-                            : 'Ülkeler • Vektör netlik • Canlı keşif',
-                        style: GoogleFonts.inter(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: RotaColors.textMuted,
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: Row(
+                          children: [
+                            _MapControlButton(
+                              tooltip: 'Uzaklaştır',
+                              icon: Icons.remove_rounded,
+                              onTap: () => _zoomBy(1 / 1.38),
+                            ),
+                            const SizedBox(width: 7),
+                            _MapControlButton(
+                              tooltip: 'Yakınlaştır',
+                              icon: Icons.add_rounded,
+                              onTap: () => _zoomBy(1.38),
+                            ),
+                            if (_scale > 1.08) ...[
+                              const SizedBox(width: 7),
+                              _MapControlButton(
+                                tooltip: 'Haritayı sıfırla',
+                                icon: Icons.center_focus_strong_rounded,
+                                onTap: _resetMap,
+                                emphasized: true,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        left: 14,
+                        right: 14,
+                        bottom: 12,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: selectedTitle == null
+                              ? _MapHint(
+                                  key: const ValueKey('map-tap-hint'),
+                                  icon: Icons.touch_app_rounded,
+                                  text: _isTurkey
+                                      ? 'Bir ile dokun, anında yeşile çevir'
+                                      : 'Bir ülkeye dokun, anında yeşile çevir',
+                                )
+                              : _SelectedMapPlace(
+                                  key: ValueKey(
+                                    '${widget.mode.name}:$selectedTitle',
+                                  ),
+                                  title: selectedTitle,
+                                  subtitle:
+                                      selectedSubtitle ??
+                                      (_isTurkey ? 'Türkiye' : 'Dünya'),
+                                  visited: selectedVisited,
+                                ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEAF6EF),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFCDE4D7)),
-                  ),
-                  child: Text(
-                    '${widget.visitedCount}/${_isTurkey ? turkeyProvinces.length : _worldCountryCodes.length}',
-                    style: GoogleFonts.outfit(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: RotaColors.forest,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: SizedBox(
-              key: _mapViewportKey,
-              height: _isTurkey ? 285 : 300,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  const CustomPaint(painter: _MapBackdropPainter()),
-                  InteractiveViewer(
-                    transformationController: _mapController,
-                    minScale: 1,
-                    maxScale: _isTurkey ? 8 : 6,
-                    boundaryMargin: const EdgeInsets.all(44),
-                    child: Align(
-                      alignment: Alignment.center,
-                      child: AspectRatio(
-                        aspectRatio: _isTurkey ? 1.9 : 1.8,
-                        child: RepaintBoundary(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              SimpleMap(
-                                instructions: _isTurkey
-                                    ? SMapTurkey.instructions
-                                    : SMapWorld.instructions,
-                                defaultColor: const Color(0xFFCCD6D2),
-                                colors: _isTurkey
-                                    ? widget.turkeyColors
-                                    : widget.worldColors,
-                                callback: _isTurkey
-                                    ? widget.onProvinceTap
-                                    : widget.onCountryTap,
-                              ),
-                              if (_isTurkey)
-                                TurkeyProvinceLabels(
-                                  highlightedPlates:
-                                      widget.visitedProvincePlates,
-                                  selectedPlate: widget.selectedProvincePlate,
-                                  mapScale: _scale,
-                                  showAll: _scale >= 1.95,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Column(
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 17, 18, 18),
+                child: Column(
+                  children: [
+                    Row(
                       children: [
-                        _MapControlButton(
-                          tooltip: 'Yakınlaştır',
-                          icon: Icons.add_rounded,
-                          onTap: () => _zoomBy(1.45),
-                        ),
-                        const SizedBox(height: 7),
-                        _MapControlButton(
-                          tooltip: 'Uzaklaştır',
-                          icon: Icons.remove_rounded,
-                          onTap: () => _zoomBy(1 / 1.45),
-                        ),
-                        if (_scale > 1.08) ...[
-                          const SizedBox(height: 7),
-                          _MapControlButton(
-                            tooltip: 'Haritayı sıfırla',
-                            icon: Icons.center_focus_strong_rounded,
-                            onTap: _resetMap,
-                            emphasized: true,
+                        const Expanded(
+                          child: _LegendItem(
+                            color: Color(0xFF22A06B),
+                            label: 'Gezildi',
                           ),
-                        ],
+                        ),
+                        const Expanded(
+                          child: _LegendItem(
+                            color: Color(0xFFD8DDD9),
+                            label: 'Bekliyor',
+                          ),
+                        ),
+                        _MapProgressBadge(
+                          current: widget.visitedCount,
+                          total: totalCount,
+                          unit: _isTurkey ? 'il' : 'ülke',
+                        ),
                       ],
                     ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    top: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: RotaColors.ink.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: RotaShadows.soft(),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.high_quality_rounded,
-                            color: Color(0xFFFFD778),
-                            size: 15,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${_scale.toStringAsFixed(1)}×  HD vektör',
-                            style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: 13),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 7,
+                        backgroundColor: const Color(0xFFE7EAE7),
+                        valueColor: const AlwaysStoppedAnimation(
+                          Color(0xFF22A06B),
+                        ),
                       ),
                     ),
-                  ),
-                  if (_isTurkey && _scale < 1.95)
-                    Positioned(
-                      left: 10,
-                      right: 58,
-                      bottom: 9,
-                      child: _MapHint(
-                        icon: Icons.zoom_in_map_rounded,
-                        text: _scale < 1.35
-                            ? 'Yakınlaştırınca 81 il adı açılır'
-                            : 'Bir kademe daha: 81 il adı',
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 11),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 230),
-            child: selectedTitle == null
-                ? _MapHint(
-                    key: const ValueKey('map-tap-hint'),
-                    icon: Icons.touch_app_rounded,
-                    text: _isTurkey
-                        ? 'Bir ile dokun; anında yeşile çevir'
-                        : 'Bir ülkeye dokun; anında yeşile çevir',
-                  )
-                : _SelectedMapPlace(
-                    key: ValueKey('${widget.mode.name}:$selectedTitle'),
-                    title: selectedTitle,
-                    subtitle:
-                        selectedSubtitle ?? (_isTurkey ? 'Türkiye' : 'Dünya'),
-                    visited: selectedVisited,
-                  ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const _LegendItem(color: Color(0xFF22A06B), label: 'Gezildi'),
-              const _LegendItem(color: Color(0xFFCCD6D2), label: 'Bekliyor'),
-              _LegendItem(
-                color: const Color(0xFFE8B85A),
-                label: _isTurkey ? 'Seçili il' : 'Seçili ülke',
+                  ],
+                ),
               ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -1052,15 +979,54 @@ class _MapControlButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: SizedBox(
-            width: 40,
-            height: 40,
+            width: 37,
+            height: 37,
             child: Icon(
               icon,
-              size: 20,
+              size: 19,
               color: emphasized ? Colors.white : RotaColors.ink,
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MapProgressBadge extends StatelessWidget {
+  final int current;
+  final int total;
+  final String unit;
+
+  const _MapProgressBadge({
+    required this.current,
+    required this.total,
+    required this.unit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF4F8F2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFBED4C6)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.map_outlined, color: RotaColors.ink, size: 20),
+          const SizedBox(width: 7),
+          Text(
+            '$current / $total $unit',
+            style: GoogleFonts.outfit(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: RotaColors.ink,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1233,6 +1199,69 @@ class _MapBackdropPainter extends CustomPainter {
   bool shouldRepaint(covariant _MapBackdropPainter oldDelegate) => false;
 }
 
+class _JourneyScreenPainter extends CustomPainter {
+  const _JourneyScreenPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final background = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFFFFCF3), Color(0xFFF5F2E7)],
+      ).createShader(rect);
+    canvas.drawRect(rect, background);
+
+    final cloudPaint = Paint()..color = Colors.white.withValues(alpha: 0.55);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.16, size.height * 0.11),
+        width: size.width * 0.28,
+        height: 42,
+      ),
+      cloudPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * 0.82, size.height * 0.16),
+        width: size.width * 0.32,
+        height: 48,
+      ),
+      cloudPaint,
+    );
+
+    final hillPaint = Paint()..color = const Color(0xFFDCE6CE);
+    final hills = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(0, size.height * 0.86)
+      ..quadraticBezierTo(
+        size.width * 0.18,
+        size.height * 0.78,
+        size.width * 0.36,
+        size.height * 0.88,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.58,
+        size.height * 0.72,
+        size.width * 0.78,
+        size.height * 0.87,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.9,
+        size.height * 0.78,
+        size.width,
+        size.height * 0.84,
+      )
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(hills, hillPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _JourneyScreenPainter oldDelegate) => false;
+}
+
 class _LegendItem extends StatelessWidget {
   final Color color;
   final String label;
@@ -1242,7 +1271,6 @@ class _LegendItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 13,
@@ -1253,108 +1281,19 @@ class _LegendItem extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: GoogleFonts.inter(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF71807C),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF71807C),
+            ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _VisitedPlaces extends StatelessWidget {
-  final ScratchMapMode mode;
-  final Set<int> provincePlates;
-  final Set<String> countryCodes;
-
-  const _VisitedPlaces({
-    required this.mode,
-    required this.provincePlates,
-    required this.countryCodes,
-  });
-
-  List<String> get _names {
-    if (mode == ScratchMapMode.turkey) {
-      final provinces =
-          turkeyProvinces
-              .where((province) => provincePlates.contains(province.plateCode))
-              .toList()
-            ..sort((a, b) => a.name.compareTo(b.name));
-      return provinces.map((province) => province.name).toList();
-    }
-    final names = countryCodes.map((code) {
-      if (code == 'TR') return 'Türkiye';
-      return _countriesByCode[code]?.name ?? code;
-    }).toList()..sort();
-    return names;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final names = _names;
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE1E8E4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.verified_rounded, color: Color(0xFF22A06B)),
-              const SizedBox(width: 8),
-              Text(
-                'Kazıdıklarım',
-                style: GoogleFonts.outfit(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF263B35),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          if (names.isEmpty)
-            Text(
-              'Henüz bir yer kazımadın. Haritadaki gri bir alana dokunarak başla.',
-              style: GoogleFonts.inter(
-                height: 1.4,
-                color: const Color(0xFF71807C),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: names
-                  .map(
-                    (name) => Chip(
-                      avatar: const Icon(
-                        Icons.check_circle_rounded,
-                        size: 17,
-                        color: Color(0xFF22A06B),
-                      ),
-                      label: Text(name),
-                      backgroundColor: const Color(0xFFEAF7F0),
-                      side: BorderSide.none,
-                      labelStyle: GoogleFonts.inter(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF246149),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-        ],
-      ),
     );
   }
 }

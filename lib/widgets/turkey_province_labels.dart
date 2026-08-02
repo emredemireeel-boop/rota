@@ -74,7 +74,7 @@ class TurkeyProvinceLabels extends StatelessWidget {
         builder: (context, constraints) {
           final mapWidth = constraints.maxWidth;
           final mapHeight = constraints.maxHeight;
-          final baseScale = (mapWidth / 360).clamp(0.82, 1.18).toDouble();
+          final baseScale = (mapWidth / 390).clamp(0.78, 1.65).toDouble();
           // Etiketler haritayla birlikte konum değiştirir ancak ekranda gereksiz
           // büyümez. Böylece yakınlaştırıldığında iller birbirinden uzaklaşırken
           // adlar aynı okunabilir boyutta kalır.
@@ -101,8 +101,8 @@ class TurkeyProvinceLabels extends StatelessWidget {
               );
               final selected = selectedPlate == province.plateCode;
               final text = _shortNames[province.plateCode] ?? province.name;
-              final labelWidth = (text.length > 8 ? 48.0 : 41.0) * scale;
-              final labelHeight = 14.0 * scale;
+              final labelWidth = (text.length > 8 ? 32.0 : 26.0) * scale;
+              final labelHeight = 10.5 * scale;
               final tweak = _positionTweaks[province.plateCode] ?? Offset.zero;
 
               // Kenardaki illerin etiketlerini haritanın dışına taşırmamak için
@@ -122,50 +122,31 @@ class TurkeyProvinceLabels extends StatelessWidget {
                 top: top,
                 width: labelWidth,
                 height: labelHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: selected && !highlighted
-                        ? const Color(0xFFE8B85A).withValues(alpha: 0.98)
-                        : highlighted
-                        ? const Color(0xFF15805F).withValues(alpha: 0.96)
-                        : Colors.white.withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(4 * scale),
-                    border: Border.all(
-                      color: selected
-                          ? const Color(0xFFFFF4C7)
-                          : highlighted
-                          ? Colors.white.withValues(alpha: 0.85)
-                          : const Color(0xFFB8C8C1).withValues(alpha: 0.82),
-                      width: selected ? 1.1 : 0.65,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: selected || highlighted ? 0.2 : 0.09,
-                        ),
-                        blurRadius: selected || highlighted ? 3 : 1.8,
-                        offset: const Offset(0, 0.5),
-                      ),
-                    ],
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 2.5 * scale),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        text,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: highlighted
-                              ? Colors.white
-                              : selected
-                              ? const Color(0xFF563B08)
-                              : const Color(0xFF163B32),
-                          fontSize: 8.1 * scale,
-                          height: 1,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.12,
-                        ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 1.5 * scale),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: highlighted
+                            ? Colors.white
+                            : selected
+                            ? const Color(0xFF5A3D08)
+                            : const Color(0xFF334642),
+                        fontSize: 7.1 * scale,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.18,
+                        shadows: [
+                          Shadow(
+                            color: highlighted
+                                ? Colors.black.withValues(alpha: 0.35)
+                                : Colors.white.withValues(alpha: 0.95),
+                            blurRadius: highlighted ? 1.8 : 2.4,
+                          ),
+                        ],
                       ),
                     ),
                   ),
