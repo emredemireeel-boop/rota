@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 
-// The reference PNGs use the Windows rasterizer. Keep exact comparisons
-// there and capture the Mac renders for review alongside the signed archive.
+// Compare against the reference images from the same rasterizer.
+// Mac CI also exports each render for inspection.
 Future<void> checkScreen(
   WidgetTester tester,
   Finder screen,
@@ -26,6 +26,7 @@ Future<void> checkScreen(
       await file.parent.create(recursive: true);
       await file.writeAsBytes(bytes!.buffer.asUint8List());
     });
+    await expectLater(screen, matchesGoldenFile('goldens/macos/$name'));
     return;
   }
   await expectLater(screen, matchesGoldenFile('goldens/$name'));
