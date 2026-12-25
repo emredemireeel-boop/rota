@@ -123,8 +123,8 @@ class _SplashScreenState extends State<SplashScreen>
             ),
             const _InfoRow(
               icon: Icons.shield_outlined,
-              title: 'Güvenli reklam testi',
-              text: 'Bu sürüm yalnızca Google demo reklamlarını kullanır.',
+              title: 'Cihazında güvende',
+              text: 'Fotoğraf, video ve gezi anıların yalnızca kendi cihazında saklanır.',
             ),
           ],
         ),

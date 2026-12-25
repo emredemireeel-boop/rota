@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-import '../services/ad_free_purchase_service.dart';
 import '../services/ad_mob_service.dart';
 
 class RotaBannerAd extends StatefulWidget {
@@ -15,6 +14,8 @@ class RotaBannerAd extends StatefulWidget {
 class _RotaBannerAdState extends State<RotaBannerAd> {
   static const _iosTestAdUnitId = 'ca-app-pub-3940256099942544/2435281174';
   static const _androidTestAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+  static const _iosProductionAdUnitId =
+      'ca-app-pub-2265053267835785/2632742624';
 
   BannerAd? _bannerAd;
   bool _loading = false;
@@ -22,15 +23,15 @@ class _RotaBannerAdState extends State<RotaBannerAd> {
 
   bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
-  // Play Console deneme süresinde release derlemesi de resmi Google test
-  // kimliklerini kullanır. Üretim kimlikleri bilinçli olarak burada tutulmaz.
-  String get _adUnitId => _isAndroid ? _androidTestAdUnitId : _iosTestAdUnitId;
+  // Android kapalı testte; iOS yayın derlemesi gerçek AdMob birimini kullanır.
+  String get _adUnitId => _isAndroid
+      ? _androidTestAdUnitId
+      : (kReleaseMode ? _iosProductionAdUnitId : _iosTestAdUnitId);
 
   @override
   void initState() {
     super.initState();
     AdMobService.instance.addListener(_handleAdServiceChanged);
-    AdFreePurchaseService.instance.addListener(_handlePurchaseChanged);
   }
 
   @override
@@ -47,21 +48,8 @@ class _RotaBannerAdState extends State<RotaBannerAd> {
     });
   }
 
-  void _handlePurchaseChanged() {
-    if (!mounted) return;
-    if (AdFreePurchaseService.instance.isAdFree) {
-      final ad = _bannerAd;
-      _bannerAd = null;
-      _loadedWidth = null;
-      _loading = false;
-      ad?.dispose();
-    }
-    setState(() {});
-  }
-
   Future<void> _loadBannerIfReady() async {
     if (!mounted ||
-        AdFreePurchaseService.instance.isAdFree ||
         !AdMobService.instance.isSupported ||
         !AdMobService.instance.adsReady ||
         _loading) {
@@ -116,7 +104,6 @@ class _RotaBannerAdState extends State<RotaBannerAd> {
   @override
   void dispose() {
     AdMobService.instance.removeListener(_handleAdServiceChanged);
-    AdFreePurchaseService.instance.removeListener(_handlePurchaseChanged);
     _bannerAd?.dispose();
     super.dispose();
   }
@@ -124,7 +111,7 @@ class _RotaBannerAdState extends State<RotaBannerAd> {
   @override
   Widget build(BuildContext context) {
     final service = AdMobService.instance;
-    if (!service.isSupported || AdFreePurchaseService.instance.isAdFree) {
+    if (!service.isSupported) {
       return const SizedBox.shrink();
     }
 
@@ -145,7 +132,9 @@ class _RotaBannerAdState extends State<RotaBannerAd> {
               child: Row(
                 children: [
                   Text(
-                    'Demo reklam • Google test',
+                    _isAndroid || !kReleaseMode
+                        ? 'Demo reklam • Google test'
+                        : 'Reklam',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: const Color(0xFF64748B),
                     ),

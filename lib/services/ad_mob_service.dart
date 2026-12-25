@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-import 'ad_free_purchase_service.dart';
-
 class AdMobService extends ChangeNotifier {
   AdMobService._();
 
@@ -20,9 +18,7 @@ class AdMobService extends ChangeNotifier {
   bool get privacyOptionsRequired => _privacyOptionsRequired;
 
   Future<void> initialize() async {
-    if (!isSupported ||
-        _initializationStarted ||
-        AdFreePurchaseService.instance.isAdFree) {
+    if (!isSupported || _initializationStarted) {
       return;
     }
     _initializationStarted = true;
@@ -32,16 +28,16 @@ class AdMobService extends ChangeNotifier {
       parameters,
       () async {
         await _refreshPrivacyOptionsRequirement();
-        await ConsentForm.loadAndShowConsentFormIfRequired((error) {
+        ConsentForm.loadAndShowConsentFormIfRequired((error) async {
           if (error != null) {
             debugPrint(
               'AdMob izin formu gösterilemedi: '
               '${error.errorCode} ${error.message}',
             );
           }
+          await _refreshPrivacyOptionsRequirement();
+          await _initializeAdsIfAllowed();
         });
-        await _refreshPrivacyOptionsRequirement();
-        await _initializeAdsIfAllowed();
       },
       (error) async {
         debugPrint(
@@ -56,27 +52,29 @@ class AdMobService extends ChangeNotifier {
 
   Future<void> showPrivacyOptions() async {
     if (!isSupported) return;
-    await ConsentForm.showPrivacyOptionsForm((error) {
+    ConsentForm.showPrivacyOptionsForm((error) async {
       if (error != null) {
         debugPrint(
           'AdMob gizlilik seçenekleri gösterilemedi: '
           '${error.errorCode} ${error.message}',
         );
       }
+      await _refreshPrivacyOptionsRequirement();
+      await _initializeAdsIfAllowed();
     });
-    await _refreshPrivacyOptionsRequirement();
-    await _initializeAdsIfAllowed();
   }
 
   Future<void> _initializeAdsIfAllowed() async {
-    if (AdFreePurchaseService.instance.isAdFree ||
-        _adsReady ||
-        !await ConsentInformation.instance.canRequestAds()) {
+    if (_adsReady || !await ConsentInformation.instance.canRequestAds()) {
       return;
     }
-    await MobileAds.instance.initialize();
-    _adsReady = true;
-    notifyListeners();
+    try {
+      await MobileAds.instance.initialize();
+      _adsReady = true;
+      notifyListeners();
+    } catch (error) {
+      debugPrint('AdMob başlatılamadı: $error');
+    }
   }
 
   Future<void> _refreshPrivacyOptionsRequirement() async {

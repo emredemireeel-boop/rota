@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'ad_free_purchase_service.dart';
 import 'ad_mob_service.dart';
 
 class RotaInterstitialAdService {
@@ -16,6 +15,8 @@ class RotaInterstitialAdService {
 
   static const _iosTestAdUnitId = 'ca-app-pub-3940256099942544/4411468910';
   static const _androidTestAdUnitId = 'ca-app-pub-3940256099942544/1033173712';
+  static const _iosProductionAdUnitId =
+      'ca-app-pub-2265053267835785/3323007762';
   static const _saveCountKey = 'rota_interstitial_media_save_count_v1';
   static const _thresholdKey = 'rota_interstitial_media_threshold_v1';
   static const _lastShownAtKey = 'rota_interstitial_last_shown_at_v1';
@@ -31,28 +32,22 @@ class RotaInterstitialAdService {
 
   bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
-  // Demo aşamasında release derlemesinde bile yalnızca Google test reklamı.
-  String get _adUnitId => _isAndroid ? _androidTestAdUnitId : _iosTestAdUnitId;
+  // Android kapalı testte; iOS yayın derlemesi gerçek AdMob birimini kullanır.
+  String get _adUnitId => _isAndroid
+      ? _androidTestAdUnitId
+      : (kReleaseMode ? _iosProductionAdUnitId : _iosTestAdUnitId);
 
   void initialize() {
     if (_initialized || !AdMobService.instance.isSupported) return;
     _initialized = true;
     AdMobService.instance.addListener(_handleAdServiceChanged);
-    AdFreePurchaseService.instance.addListener(_handlePurchaseChanged);
     _loadIfPossible();
   }
 
   void _handleAdServiceChanged() => _loadIfPossible();
 
-  void _handlePurchaseChanged() {
-    if (AdFreePurchaseService.instance.isAdFree) {
-      unawaited(_disposeLoadedAd());
-    }
-  }
-
   Future<void> registerSuccessfulMediaSave() async {
-    if (!AdMobService.instance.isSupported ||
-        AdFreePurchaseService.instance.isAdFree) {
+    if (!AdMobService.instance.isSupported) {
       return;
     }
 
@@ -148,8 +143,7 @@ class RotaInterstitialAdService {
   }
 
   void _loadIfPossible() {
-    if (AdFreePurchaseService.instance.isAdFree ||
-        !AdMobService.instance.adsReady ||
+    if (!AdMobService.instance.adsReady ||
         _loading ||
         _showing ||
         _interstitialAd != null) {
