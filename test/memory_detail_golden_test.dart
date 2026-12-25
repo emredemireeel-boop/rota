@@ -1,3 +1,4 @@
+import 'check_screen.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -40,17 +41,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
 
-    await expectLater(
+    await checkScreen(
+      tester,
       find.byType(MemoryDetailScreen),
-      matchesGoldenFile('goldens/memory_detail_top.png'),
+      'memory_detail_top.png',
     );
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
     await tester.pumpAndSettle();
 
-    await expectLater(
+    await checkScreen(
+      tester,
       find.byType(MemoryDetailScreen),
-      matchesGoldenFile('goldens/memory_detail_details.png'),
+      'memory_detail_details.png',
     );
   });
 }

@@ -52,7 +52,9 @@ workflows:
       - name: Kod kalitesini denetle
         script: flutter analyze
       - name: Testleri çalıştır
-        script: flutter test
+        script: |
+          set -e
+          flutter test --no-pub --dart-define=CAPTURE_MAC_GOLDENS=true
       - name: iOS imzalama profilini uygula
         script: xcode-project use-profiles
       - name: App Store IPA dosyasını oluştur
@@ -62,6 +64,7 @@ workflows:
             --build-number=25 \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
+      - build/mac-goldens/*.png
       - build/ios/ipa/*.ipa
       - build/ios/archive/*.xcarchive
       - /tmp/xcodebuild_logs/*.log

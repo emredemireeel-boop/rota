@@ -1,3 +1,4 @@
+import 'check_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,9 +27,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await expectLater(
+    await checkScreen(
+      tester,
       find.byType(WorldExplorerScreen),
-      matchesGoldenFile('goldens/world_explorer.png'),
+      'world_explorer.png',
     );
   });
 }

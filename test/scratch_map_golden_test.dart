@@ -1,3 +1,4 @@
+import 'check_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,9 +26,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await expectLater(
+    await checkScreen(
+      tester,
       find.byType(ScratchMapScreen),
-      matchesGoldenFile('goldens/scratch_map_turkey.png'),
+      'scratch_map_turkey.png',
     );
   });
 }

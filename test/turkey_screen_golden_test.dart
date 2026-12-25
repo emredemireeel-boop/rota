@@ -1,3 +1,4 @@
+import 'check_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,10 +31,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await expectLater(
-      find.byType(TurkeyScreen),
-      matchesGoldenFile('goldens/turkey_explorer.png'),
-    );
+    await checkScreen(tester, find.byType(TurkeyScreen), 'turkey_explorer.png');
   });
 
   testWidgets('siyasi harita ve şehir etiketleri aynı koordinat kutusundadır', (
